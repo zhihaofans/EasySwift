@@ -153,15 +153,19 @@ final class DouyinWebExtractor {
 
     // MARK: - 结果映射
 
-    private static func makeResult(_ payload: [String: Any]) -> LinkParseResult? {
-        let images = (payload["images"] as? [String] ?? []).compactMap { URL(string: $0) }.map { $0.httpsURL }
+    nonisolated static func makeResult(_ payload: [String: Any]) -> LinkParseResult? {
+        let imageStrings = payload["images"] as? [String] ?? []
         let videos = (payload["videos"] as? [String] ?? []).compactMap { URL(string: $0) }.map { $0.httpsURL }
-        // motions 与图片等长，空串表示该图没有动图
+        // motions 与图片**源下标**等长，空串表示该图没有动图；图片被跳过时输出下标会变
         let motionStrings = payload["motions"] as? [String] ?? []
+        var images: [URL] = []
         var motions: [Int: URL] = [:]
-        for (index, raw) in motionStrings.enumerated() where !raw.isEmpty {
-            if let url = URL(string: raw) {
-                motions[index] = url.httpsURL
+        for (sourceIndex, raw) in imageStrings.enumerated() {
+            guard let url = URL(string: raw) else { continue }
+            let outputIndex=images.count
+            images.append(url.httpsURL)
+            if sourceIndex < motionStrings.count, let motion = URL(string: motionStrings[sourceIndex]) {
+                motions[outputIndex] = motion.httpsURL
             }
         }
         guard !images.isEmpty || !videos.isEmpty else { return nil }

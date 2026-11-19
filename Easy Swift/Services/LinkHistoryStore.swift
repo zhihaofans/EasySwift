@@ -21,7 +21,8 @@ enum LinkHistoryStore {
     static func record(sourceURL: String,
                        finalURL: String,
                        platform: String,
-                       result: LinkParseResult) -> Bool
+                       result: LinkParseResult,
+                       context: ModelContext? = nil) -> Bool
     {
         let source=sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let final=finalURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -30,7 +31,7 @@ enum LinkHistoryStore {
             return false
         }
 
-        let context=AppDataStore.container.mainContext
+        let context=context ?? AppDataStore.container.mainContext
         let now=Int(Date().timeIntervalSince1970 * 1000)
 
         // 封面：视频优先取封面，其次第一张图
@@ -43,8 +44,14 @@ enum LinkHistoryStore {
             if let existing=try context.fetch(FetchDescriptor<LinkHistoryItem>(predicate: predicate)).first {
                 existing.sourceURL=source
                 existing.platform=platform
-                existing.title=result.title ?? ""
-                existing.coverURL=cover
+                // 只更新这次真的拿到的字段：平台改版/风控让 title/cover 缺失时，
+                // 不能把历史里完整的标题和封面清空（AGENTS §3.8）
+                if let title=result.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+                    existing.title=title
+                }
+                if let cover {
+                    existing.coverURL=cover
+                }
                 existing.imageCount=result.images.count
                 existing.videoCount=result.videos.count
                 existing.motionCount=result.motions.count

@@ -255,13 +255,14 @@ struct DouyinParser: LinkParser {
         var motions: [Int: URL] = [:]
 
         if let list = item["images"] as? [[String: Any]] {
-            for (index, image) in list.enumerated() {
+            for image in list {
                 let urls = image["url_list"] as? [String] ?? []
-                if let raw = urls.last ?? urls.first, let url = URL(string: raw) {
-                    images.append(url.httpsURL)
-                }
+                // 取不到图片地址就整项跳过（连同它的动图）：否则动图会挂到前一张图上
+                guard let raw = urls.last ?? urls.first, let url = URL(string: raw) else { continue }
+                let outputIndex=images.count
+                images.append(url.httpsURL)
                 if let video = image["video"] as? [String: Any], let motion = playURL(video) {
-                    motions[index] = motion
+                    motions[outputIndex] = motion
                 }
             }
         }

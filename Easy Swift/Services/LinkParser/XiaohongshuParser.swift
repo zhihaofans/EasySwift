@@ -326,17 +326,19 @@ struct XiaohongshuParser: LinkParser {
         var result = ImageMedia()
         var pending: [(index: Int, original: URL, probe: URL)] = []
 
-        for (index, item) in list.enumerated() {
+        for item in list {
+            // 跳过坏图会让后面的下标整体前移，所以动图必须按**输出下标**记，不能用源数组下标
             guard let original = originalImageURL(from: item) else { continue }
+            let outputIndex=result.images.count
             if let probe = dewatermarkURL(from: item, original: original) {
-                pending.append((index: index, original: original.httpsURL, probe: probe))
+                pending.append((index: outputIndex, original: original.httpsURL, probe: probe))
                 result.images.append(probe) // 先按去水印地址占位，探测失败再换回原图
             } else {
                 result.images.append(original.httpsURL)
             }
             // 动图：单张图上挂的短视频
             if let motion = motionURL(from: item) {
-                result.motions[index] = motion.httpsURL
+                result.motions[outputIndex] = motion.httpsURL
             }
         }
 

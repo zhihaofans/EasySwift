@@ -167,12 +167,19 @@ enum SharerResolver {
     private static let douyinAlphabet=Array("0123456789abcdefghijklm")
 
     /// u_code（base-23）→ 十进制 uid
+    ///
+    /// 输入来自分享链接的 query，任何人可拼。`value * 23 + digit` 溢出时 Swift 是 **trap（崩溃）**
+    /// 而不是报错 —— 实测 14 个 `m` 已超过 `Int64.max`，所以必须用带溢出检查的运算，解不出就当没有。
     static func douyinDecodeUCode(_ code: String) -> String? {
         guard !code.isEmpty else { return nil }
-        var value=0
+        var value: UInt64=0
         for character in code.lowercased() {
             guard let digit=douyinAlphabet.firstIndex(of: character) else { return nil }
-            value = value * 23 + digit
+            let (multiplied, mulOverflow)=value.multipliedReportingOverflow(by: 23)
+            guard !mulOverflow else { return nil }
+            let (added, addOverflow)=multiplied.addingReportingOverflow(UInt64(digit))
+            guard !addOverflow else { return nil }
+            value=added
         }
         return String(value)
     }
