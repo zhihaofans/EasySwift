@@ -228,10 +228,6 @@
 					2666A3D1309109F400442889 = {
 						CreatedOnToolsVersion = 27.0;
 					};
-					AA00C1B00000000000000001 = {
-						CreatedOnToolsVersion = 16.0;
-						TestTargetID = 267CD63C2CF36BCC00126C7D;
-					};
 					267CD63C2CF36BCC00126C7D = {
 						CreatedOnToolsVersion = 16.0;
 						SystemCapabilities = {
@@ -239,6 +235,10 @@
 								enabled = 1;
 							};
 						};
+					};
+					AA00C1B00000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 267CD63C2CF36BCC00126C7D;
 					};
 				};
 			};

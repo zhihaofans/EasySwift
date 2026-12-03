@@ -8,11 +8,6 @@
 - [ ] **登录不能假成功 + 超时刷新要重启轮询** —— `XhsQRLoginService` 与 `XhsLoginView`（88/110 行）丢弃 `save(cookies:) -> Bool`，钥匙串写失败仍报成功；二维码超时后 `refresh()` 只 reload，`pollTask` 没清空。算完：写失败报错、超时后刷新能扫新码到成功。
 - [ ] **删掉剪贴板页 `.onChange(of: clips)` 里的 `getString()`** —— 参数在 `debugPrint` 前求值，Release 也读剪贴板、可能弹粘贴授权。算完：增删条目不再弹提示。
 - [ ] **图片 Referer 收口 + 历史缩略图失败占位** —— 四份 host→Referer 映射（解析页/历史/预览/下载）合成一份并补 `byteimg`；`RemoteImageThumb` 失败显示占位而非空白。算完：真实链接在解析、历史、预览、保存四条路径都能加载。
-- [ ] **微信视频号：公开元数据解析** —— 新 `WeChatChannelsParser`（注册进 `LinkParserRegistry`），识别
-      `weixin.qq.com/sph/{短码}`、`channels.weixin.qq.com/finder-preview/pages/sph?id={短码}` 与夹在分享文案里的链接；
-      `POST finder-preview/api/feed/get_feed_info`，body `{"baseReq":{"generalToken":""},"shortUri":"{短码}"}`，
-      Referer/Origin 用 `channels.weixin.qq.com` → 映射文案、作者昵称、发布时间、点赞/收藏数、封面/图片（`mediaType` 2=图文 4=视频）。
-      算完：真实分享链接能解析出标题/作者/封面，图文能出多图；无需登录。
 - [ ] **搜索页二维码移出 `body`** —— `SearchView.QRSheetView` 在 body 里手搓 CIFilter（`QrcodeView` 已用 `.task(id:)`），改 `@State` + `.task(id:)` 并复用 `QrcodeUtil`。算完：重绘不再跑 CoreImage，码仍可扫。
 
 ## 工程债（能立刻动手，但没有用户可见收益）
@@ -25,6 +20,9 @@
 
 - [ ] **iPhone Duo 适配** —— 仍按手机宽度窗口运行（内容挤左、工具栏压中间），已排除部署目标。算完：Duo（`iPhone19,4`，iOS 27.1+）全宽，横竖屏 + 分屏不裁切，附 `--display=1` 截图。
 - [ ] **`PrivacyInfo.xcprivacy`** —— Required Reason API 需声明，上架前必须补（ITMS-91053），App 与扩展各一份。算完：归档隐私报告无缺失。（模板参考 OhMyFile，需你同意）
+- [ ] **微信视频号：等一条真实分享链接验证** —— 公开元数据解析已实现（`WeChatChannelsParser`，无需登录），
+      但只用假短码验证过链路（接口回「此内容暂时无法播放」并正确提示）。需要一条真实 `weixin.qq.com/sph/…`
+      验证图文多图、视频封面、作者与文案映射。
 - [ ] **微信视频号：视频直链（需元宝登录态）** —— 公开预览**不给**播放地址，官方路径是：
       ① 元宝（yuanbao.tencent.com）已登录 Cookie（`hy_user` 同时作 `X-Id`/`T-Userid`、`hy_token`）→
       `POST yuanbao.tencent.com/api/weixin/get_parse_result`（`{"type":"video_channel_url","url":"{分享短链}","scene":1}`）

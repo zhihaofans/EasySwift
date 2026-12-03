@@ -190,6 +190,7 @@ enum LinkParserRegistry {
     static let parsers: [any LinkParser] = [
         XiaohongshuParser(),
         DouyinParser(),
+        WeChatChannelsParser(),
     ]
 
     /// 这个链接我们能不能解析、属于哪个平台。

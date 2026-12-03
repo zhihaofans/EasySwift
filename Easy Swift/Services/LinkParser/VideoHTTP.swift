@@ -35,6 +35,52 @@ enum VideoHTTP {
 
     // MARK: - 请求
 
+    /// POST JSON。视频号这类接口只收 JSON body，且返回体自带业务码，不靠 HTTP 状态码表达失败。
+    static func postJSON(_ url: URL,
+                         json: [String: Any],
+                         ua: String = UA.desktopChrome,
+                         headers: [String: String] = [:],
+                         timeout: TimeInterval = ParseBudget.httpRequest) async throws -> Response
+    {
+        guard JSONSerialization.isValidJSONObject(json),
+              let body=try? JSONSerialization.data(withJSONObject: json)
+        else {
+            throw LinkParseError.unknown("请求体无法序列化")
+        }
+
+        var request=URLRequest(url: url)
+        request.timeoutInterval=timeout
+        request.httpMethod="POST"
+        request.setValue(ua, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (key, value) in headers {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        request.httpBody=body
+
+        do {
+            let preparedRequest=request
+            let payload=try await withTimeout(ParseBudget.httpRequest) {
+                SendableBox(value: try await URLSession.shared.data(for: preparedRequest))
+            }
+            let (data, response)=payload.value
+            guard let http=response as? HTTPURLResponse else {
+                throw LinkParseError.unknown("请求没有拿到 HTTP 响应")
+            }
+            let text=String(data: data, encoding: .utf8) ?? ""
+            debugPrint(.parsing, "[VideoHTTP] POST \(url.absoluteString) [\(http.statusCode)] \(data.count) bytes")
+            return Response(url: http.url ?? url,
+                            status: http.statusCode,
+                            body: text,
+                            headers: normalizedHeaders(http.allHeaderFields))
+        } catch let error as LinkParseError {
+            throw error
+        } catch {
+            debugPrint(.parsing, "[VideoHTTP] POST 失败 \(url.absoluteString): \(error.localizedDescription)")
+            throw LinkParseError.network
+        }
+    }
+
     /// GET 页面。
     /// - Important: 返回状态码而不是"非 2xx 就抛错"——很多平台用 200 + 登录墙页面表达失败，
     ///   由调用方结合 `response.url` 判断，这里不替它下结论。

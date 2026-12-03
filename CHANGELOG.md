@@ -9,6 +9,10 @@
 
 **新增**
 
+- **微信视频号公开元数据解析**（`WeChatChannelsParser`，无需登录）：识别 `weixin.qq.com/sph/{短码}` 与
+      `channels.weixin.qq.com/finder-preview/pages/sph?id={短码}`，POST 预览接口取文案、作者、封面/图文图片；
+      视频内容只展示封面并提示"直链需元宝登录态"（方案已记 TODO）。已注册进 `LinkParserRegistry`，
+      收件箱里视频号链接会自动出现「解析」
 - **GitHub 仓库详情页**：点列表卡片打开（sheet 呈现，避开宽屏 detail 没有稳定导航栈的问题）。
       先显示卡片已有数据，再用 `GET /repos/{full_name}` 补 star / fork / issue / watch、语言、许可证、
       话题，并拉 README；支持「在浏览器打开」「复制克隆命令」「复制仓库名」。
