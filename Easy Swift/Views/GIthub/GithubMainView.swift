@@ -93,12 +93,15 @@ enum LanguageType: String, CaseIterable, Identifiable {
 
 // Github Trending
 struct GithubTrendingView: View {
+    /// 点卡片打开的详情（sheet 挂在卡片上，避免与顶层的设置 sheet 冲突）
+    @State private var repoDetail: GithubTrendingItem?
     @State private var trendingList: [GithubTrendingItem] = []
     @State private var selectedDate: DateType = .day
     @State private var selectedLanguage: LanguageType = .swift
     @State private var isShowingSafari = false
     @State private var safariUrlString: String = "https://www.apple.com"
     @State private var isLoadingError = false
+    @State private var isLoading = true
     @State private var errorText = "加载失败，请重试"
     var body: some View {
         VStack(spacing: 0) {
@@ -149,21 +152,20 @@ struct GithubTrendingView: View {
                         Text("错误:\(errorText)")
                             .font(.title3)
                             .foregroundStyle(.secondary)
+                    } else if isLoading {
+                        ForEach(0..<4, id: \.self) { _ in
+                            GithubRepoCardSkeleton()
+                        }
                     } else if trendingList.isEmpty {
-                        ProgressView()
-                            .padding(.top, 40)
+                        ContentUnavailableView("没有内容", systemImage: "tray")
                     } else {
                         ForEach(trendingList, id: \.id) { item in
                             GithubRepoCardView(item: item)
                                 .onClick {
-                                    #if os(iOS)
-                                    safariUrlString = item.html_url
-                                    isShowingSafari = true
-                                    #else
-                                    if let url = URL(string: item.html_url) {
-                                        NSWorkspace.shared.open(url)
-                                    }
-                                    #endif
+                                    repoDetail=item
+                                }
+                                .sheet(item: $repoDetail) { repo in
+                                    GithubRepoDetailView(item: repo)
                                 }
                         }
                     }
@@ -175,21 +177,20 @@ struct GithubTrendingView: View {
                         Text("错误:\(errorText)")
                             .font(.title3)
                             .foregroundStyle(.secondary)
+                    } else if isLoading {
+                        ForEach(0..<4, id: \.self) { _ in
+                            GithubRepoCardSkeleton()
+                        }
                     } else if trendingList.isEmpty {
-                        ProgressView()
-                            .padding(.top, 40)
+                        ContentUnavailableView("没有内容", systemImage: "tray")
                     } else {
                         ForEach(trendingList, id: \.id) { item in
                             GithubRepoCardView(item: item)
                                 .onClick {
-                                    #if os(iOS)
-                                    safariUrlString = item.html_url
-                                    isShowingSafari = true
-                                    #else
-                                    if let url = URL(string: item.html_url) {
-                                        NSWorkspace.shared.open(url)
-                                    }
-                                    #endif
+                                    repoDetail=item
+                                }
+                                .sheet(item: $repoDetail) { repo in
+                                    GithubRepoDetailView(item: repo)
                                 }
                                 .padding(.horizontal)
                         }
@@ -210,16 +211,29 @@ struct GithubTrendingView: View {
     }
 
     private func loadingTrendingData() {
-        DispatchQueue.main.async {
-            trendingList.removeAll()
-        }
+        isLoadingError=false
+        isLoading=true
+        trendingList.removeAll()
         GithubTrendingService().getTrendingList(language: selectedLanguage.rawValue, sinceDate: selectedDate.sinceDateString) { result in
             trendingList = result.items
+            isLoading=false
         } fail: { err in
             debugPrint(err)
             errorText = err
             isLoadingError = true
+            isLoading=false
         }
+    }
+}
+
+/// 加载中的骨架卡片：**复用真实卡片**再 `redacted`，
+/// 这样 padding、玻璃材质、字号、行数都和加载完成后完全一致（另写一套会看起来"两个样式"）
+struct GithubRepoCardSkeleton: View {
+    var body: some View {
+        GithubRepoCardView(item: .skeleton)
+            .redacted(reason: .placeholder)
+            .allowsHitTesting(false)
+            .accessibilityLabel("正在加载仓库列表")
     }
 }
 
@@ -297,11 +311,13 @@ enum StarsViewType: String, CaseIterable, Identifiable {
 }
 
 struct GithubStarsView: View {
+    @State private var repoDetail: GithubTrendingItem?
     @State private var resultList: [GithubTrendingItem] = []
     @State private var selectedType: StarsViewType = .star
     @State private var isShowingSafari = false
     @State private var safariUrlString: String = "https://www.apple.com"
     @State private var isLoadingError = false
+    @State private var isLoading = true
     @State private var errorText = "加载失败，请重试"
     @AppStorage("github_username") var UserName: String = ""
     var body: some View {
@@ -314,21 +330,20 @@ struct GithubStarsView: View {
                             Text("错误:\(errorText)")
                                 .font(.title3)
                                 .foregroundStyle(.secondary)
+                        } else if isLoading {
+                            ForEach(0..<6, id: \.self) { _ in
+                                GithubRepoCardSkeleton()
+                            }
                         } else if resultList.isEmpty {
-                            ProgressView()
-                                .padding(.top, 40)
+                            ContentUnavailableView("没有内容", systemImage: "tray")
                         } else {
                             ForEach(resultList, id: \.id) { item in
                                 GithubRepoCardView(item: item)
                                     .onClick {
-                                        #if os(iOS)
-                                        safariUrlString = item.html_url
-                                        isShowingSafari = true
-                                        #else
-                                        if let url = URL(string: item.html_url) {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                        #endif
+                                        repoDetail=item
+                                    }
+                                    .sheet(item: $repoDetail) { repo in
+                                        GithubRepoDetailView(item: repo)
                                     }
                             }
                         }
@@ -340,21 +355,20 @@ struct GithubStarsView: View {
                             Text("错误:\(errorText)")
                                 .font(.title3)
                                 .foregroundStyle(.secondary)
+                        } else if isLoading {
+                            ForEach(0..<6, id: \.self) { _ in
+                                GithubRepoCardSkeleton()
+                            }
                         } else if resultList.isEmpty {
-                            ProgressView()
-                                .padding(.top, 40)
+                            ContentUnavailableView("没有内容", systemImage: "tray")
                         } else {
                             ForEach(resultList, id: \.id) { item in
                                 GithubRepoCardView(item: item)
                                     .onClick {
-                                        #if os(iOS)
-                                        safariUrlString = item.html_url
-                                        isShowingSafari = true
-                                        #else
-                                        if let url = URL(string: item.html_url) {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                        #endif
+                                        repoDetail=item
+                                    }
+                                    .sheet(item: $repoDetail) { repo in
+                                        GithubRepoDetailView(item: repo)
                                     }
                                     .padding(.horizontal)
                             }
@@ -380,15 +394,17 @@ struct GithubStarsView: View {
     }
 
     private func loadingData() {
-        DispatchQueue.main.async {
-            resultList.removeAll()
-        }
+        isLoadingError=false
+        isLoading=true
+        resultList.removeAll()
         GithubUserService().getStarsList { result in
             resultList = result
+            isLoading=false
         } fail: { err in
             debugPrint(err)
             errorText = err.message
             isLoadingError = true
+            isLoading=false
         }
     }
 }

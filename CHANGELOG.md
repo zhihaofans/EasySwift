@@ -9,6 +9,12 @@
 
 **新增**
 
+- **GitHub 仓库详情页**：点列表卡片打开（sheet 呈现，避开宽屏 detail 没有稳定导航栈的问题）。
+      先显示卡片已有数据，再用 `GET /repos/{full_name}` 补 star / fork / issue / watch、语言、许可证、
+      话题，并拉 README；支持「在浏览器打开」「复制克隆命令」「复制仓库名」。
+      README 是**阅读模式**（复用 OhMyFile 的 Markdown 解析与渲染）：标题 / 段落 / 列表 / 任务列表 /
+      引用 / 代码块 / 表格 / 分隔线 / 行内语法（含删除线），解析器有 9 条单元测试。
+      接口错误按响应体 `message` 分类（404 / 401 / 限流），失败不阻塞页面
 - **单元测试 target（Swift Testing）**：新增 `Easy SwiftTests`，38 个用例 / 7 个 suite，
       iOS 模拟器与 macOS 都能跑（`xcodebuild test`）。
       覆盖：抖音 base23 编解码、小红书分享者解码与昵称提取、收件箱分类与链接抽取、
@@ -35,6 +41,9 @@
 
 **变更**
 
+- GitHub 列表加载改用 **`redacted` 骨架卡片**（直接复用真实卡片再 redacted，尺寸/材质/字号完全一致）：
+      加载中显示骨架、失败显示错误、加载完成且为空显示空态；每次加载开始时复位错误状态
+      （原来 `isLoadingError` 只置 true 从不复位，断网一次后永远报错）
 - 列表时间显示换成相对时间（`RelativeTimeFormatter`）：收件箱列表/详情、解析历史
   从「11月18日 23:47」变成「3 分钟前 / 昨天」。跟随用户 locale 与时区；未来时间不会被说成「刚刚」
 - **解析时限与重试收口到 `ParseBudget`**：HTTP 12s / 抖音 WebView 18s / JS 求值 3s / 整次解析 45s，

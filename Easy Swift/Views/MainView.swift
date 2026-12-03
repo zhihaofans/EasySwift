@@ -71,6 +71,9 @@ struct MainView: View {
         if ProcessInfo.processInfo.arguments.contains("-openUITest") {
             return .uiTest
         }
+        if ProcessInfo.processInfo.arguments.contains("-openGithub") {
+            return .github
+        }
         #endif
         return .inbox
     }
