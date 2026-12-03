@@ -201,7 +201,8 @@ struct GithubRepoDetailView: View {
             if let readme {
                 // 阅读模式：标题/列表/代码块/表格按 Markdown 渲染（复用 OhMyFile 的实现）。
                 // scrolls: false —— 外层已经是 ScrollView，不能再套一层（嵌套滚动会抢手势）
-                MarkdownContentView(text: readme, extended: true, scrolls: false)
+                let base=URL(string: "https://raw.githubusercontent.com/\(item.full_name)/HEAD/")
+                MarkdownContentView(text: readme, extended: true, scrolls: false, baseURL: base)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if !isLoading {
                 Text("这个仓库没有 README（或读取失败）")

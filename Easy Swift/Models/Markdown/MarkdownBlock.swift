@@ -16,6 +16,8 @@ enum MarkdownBlock: Equatable {
     case listItem(text: String, ordered: Bool, number: Int?, checked: Bool?)
     case quote(String)
     case code(String, language: String?)
+    /// 图片：README 里常见两种写法——`![alt](path)` 与 HTML `<img src="path" width="300">`
+    case image(src: String, alt: String, width: Int?)
     case table(header: [String], rows: [[String]])
     case divider
 }
@@ -64,6 +66,13 @@ enum MarkdownParser {
                 continue
             }
 
+            if let image = imageBlock(from: trimmed) {
+                flushParagraph()
+                blocks.append(image)
+                index += 1
+                continue
+            }
+
             if let level = headingLevel(of: trimmed) {
                 flushParagraph()
                 let content = String(trimmed.dropFirst(level)).trimmingCharacters(in: .whitespaces)
@@ -106,6 +115,56 @@ enum MarkdownParser {
 
         flushParagraph()
         return blocks
+    }
+
+    /// 整行图片：Markdown `![alt](src)` 或 HTML `<img ... src="..." ...>`
+    static func imageBlock(from line: String) -> MarkdownBlock? {
+        let trimmed=line.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+
+        if trimmed.hasPrefix("!["),
+           let closeAlt=trimmed.firstIndex(of: "]"),
+           trimmed.index(after: closeAlt) < trimmed.endIndex,
+           trimmed[trimmed.index(after: closeAlt)] == "(",
+           let closeParen=trimmed.lastIndex(of: ")"),
+           closeParen > closeAlt
+        {
+            let alt=String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: 2)..<closeAlt])
+            let src=String(trimmed[trimmed.index(closeAlt, offsetBy: 2)..<closeParen])
+            guard !src.isEmpty else { return nil }
+            return .image(src: src, alt: alt, width: nil)
+        }
+
+        if trimmed.lowercased().hasPrefix("<img") {
+            guard let src=htmlAttribute("src", in: trimmed) else { return nil }
+            let alt=htmlAttribute("alt", in: trimmed) ?? ""
+            let width=htmlAttribute("width", in: trimmed).flatMap { Int($0) }
+            return .image(src: src, alt: alt, width: width)
+        }
+        return nil
+    }
+
+    /// 图片地址解析：绝对 URL 原样返回；相对路径按 `base` 拼接（GitHub README 的图通常是相对路径）
+    static func resolveImageURL(src: String, base: URL?) -> URL? {
+        let trimmed=src.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        if let url=URL(string: trimmed), url.scheme != nil { return url }
+        guard let base else { return nil }
+        let path=trimmed.hasPrefix("/") ? String(trimmed.dropFirst()) : trimmed
+        return base.appendingPathComponent(path)
+    }
+
+    /// 从 HTML 标签里取属性值；`\"` 与 `'` 两种引号都支持
+    static func htmlAttribute(_ name: String, in tag: String) -> String? {
+        for quote in ["\"", "'"] {
+            let pattern=name + "=" + quote
+            guard let start=tag.range(of: pattern, options: .caseInsensitive) else { continue }
+            let rest=tag[start.upperBound...]
+            guard let end=rest.firstIndex(of: Character(quote)) else { continue }
+            let value=String(rest[..<end]).trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty { return value }
+        }
+        return nil
     }
 
     private static func headingLevel(of line: String) -> Int? {

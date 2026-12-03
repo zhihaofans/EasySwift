@@ -14,6 +14,11 @@
       话题，并拉 README；支持「在浏览器打开」「复制克隆命令」「复制仓库名」。
       README 是**阅读模式**（复用 OhMyFile 的 Markdown 解析与渲染）：标题 / 段落 / 列表 / 任务列表 /
       引用 / 代码块 / 表格 / 分隔线 / 行内语法（含删除线），解析器有 9 条单元测试。
+      **图片**：同时支持 `![alt](相对路径)` 与 GitHub 常见的 HTML `<img src width alt>`，
+      相对路径按 `raw.githubusercontent.com/{repo}/HEAD/` 解析，图片走共享缓存（新增 6 条用例）。
+      **README 取不到的问题**：API 未登录时容易撞 60 次/小时限流（实测本机 IP 已 403），
+      改为 API → JSON base64 兼容 → **raw.githubusercontent 兜底** 三级；请求头补回 UA
+      （`HttpUtil.setHeader` 是整体替换，之前把默认 UA 冲掉）
       接口错误按响应体 `message` 分类（404 / 401 / 限流），失败不阻塞页面
 - **单元测试 target（Swift Testing）**：新增 `Easy SwiftTests`，38 个用例 / 7 个 suite，
       iOS 模拟器与 macOS 都能跑（`xcodebuild test`）。

@@ -15,9 +15,11 @@ import SwiftUI
 struct MarkdownPreviewView: View {
     let text: String
     var extended: Bool=true
+    /// 相对路径图片的基准地址（例如 GitHub README 的 raw 仓库根）
+    var baseURL: URL?
 
     var body: some View {
-        MarkdownContentView(text: text, extended: extended, scrolls: true)
+        MarkdownContentView(text: text, extended: extended, scrolls: true, baseURL: baseURL)
     }
 }
 
@@ -26,6 +28,7 @@ struct MarkdownContentView: View {
     var extended: Bool=true
     /// false 时不自带 ScrollView（嵌在父级滚动视图里用，避免嵌套滚动）
     var scrolls: Bool=true
+    var baseURL: URL?
 
     var body: some View {
         let blocks=MarkdownParser.parse(text, extended: extended)
@@ -43,7 +46,7 @@ struct MarkdownContentView: View {
     private func content(_ blocks: [MarkdownBlock]) -> some View {
         LazyVStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block, extended: extended)
+                MarkdownBlockView(block: block, extended: extended, baseURL: baseURL)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,6 +56,7 @@ struct MarkdownContentView: View {
 private struct MarkdownBlockView: View {
     let block: MarkdownBlock
     let extended: Bool
+    var baseURL: URL?
 
     var body: some View {
         switch block {
@@ -105,6 +109,9 @@ private struct MarkdownBlockView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
 
+        case let .image(src, alt, width):
+            MarkdownImageView(src: src, alt: alt, width: width, baseURL: baseURL)
+
         case let .table(header, rows):
             MarkdownTableView(header: header, rows: rows, extended: extended)
 
@@ -151,6 +158,58 @@ private struct MarkdownTableView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+}
+
+/// README 里的图片：支持相对路径（按 baseURL 解析），走共享缓存（同一张图不重复下载）
+private struct MarkdownImageView: View {
+    let src: String
+    let alt: String
+    let width: Int?
+    var baseURL: URL?
+
+    @State private var image: PlatformImage?
+    @State private var failed=false
+
+    private var resolvedURL: URL? {
+        MarkdownParser.resolveImageURL(src: src, base: baseURL)
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(platformImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: width.map { CGFloat($0) } ?? 320)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else if failed {
+                Label(alt.isEmpty ? "图片加载失败" : alt, systemImage: "photo.badge.exclamationmark")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.secondary.opacity(0.08))
+                    .frame(width: CGFloat(width ?? 320), height: 120)
+                    .overlay(ProgressView().controlSize(.small))
+                    .redacted(reason: .placeholder)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: resolvedURL) {
+            guard let url=resolvedURL else { failed=true; return }
+            do {
+                // 1200px 足够 README 展示；相对路径的图没有防盗链，referer 传 nil
+                let cached=try await RemoteImageCache.shared.image(for: url, referer: nil, maxPixelSize: 1200)
+                image=cached.image
+            } catch is CancellationError {
+                // 视图复用：保持加载态
+            } catch {
+                debugPrint(.app, "[Markdown] 图片加载失败 \(url.absoluteString.prefix(80)): \(error.localizedDescription)")
+                failed=true
+            }
+        }
+        .accessibilityLabel(alt)
     }
 }
 

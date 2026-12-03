@@ -107,3 +107,57 @@ struct MarkdownBlockTests {
         #expect(blocks.contains(.listItem(text: "更多", ordered: false, number: nil, checked: false)))
     }
 }
+
+// MARK: - 图片块（README 最常见的真实写法）
+
+struct MarkdownImageBlockTests {
+    @Test func markdownImageLine() {
+        let block=MarkdownParser.imageBlock(from: "![截图](screenshots/home.png)")
+        #expect(block == .image(src: "screenshots/home.png", alt: "截图", width: nil))
+    }
+
+    /// GitHub README 大量使用 HTML img（带 width / alt）
+    @Test func htmlImageLine() {
+        let block=MarkdownParser.imageBlock(from: #"<img src="screenshots/home.png" width="300" alt="Easy Swift">"#)
+        #expect(block == .image(src: "screenshots/home.png", alt: "Easy Swift", width: 300))
+    }
+
+    @Test func htmlImageSingleQuotes() {
+        let block=MarkdownParser.imageBlock(from: "<img width='420' src='a.png'>")
+        #expect(block == .image(src: "a.png", alt: "", width: 420))
+    }
+
+    @Test func plainTextIsNotImage() {
+        #expect(MarkdownParser.imageBlock(from: "普通文本") == nil)
+        #expect(MarkdownParser.imageBlock(from: "<img>") == nil)
+        #expect(MarkdownParser.imageBlock(from: "![](a.png)".replacingOccurrences(of: "a.png", with: "")) == nil)
+    }
+
+    /// 相对路径要拼到 raw 仓库根；绝对 URL 不能被改写
+    @Test func resolveRelativeAndAbsoluteURLs() {
+        let base=URL(string: "https://raw.githubusercontent.com/zhihaofans/EasySwift/HEAD/")!
+        #expect(MarkdownParser.resolveImageURL(src: "screenshots/a.png", base: base)?.absoluteString
+                == "https://raw.githubusercontent.com/zhihaofans/EasySwift/HEAD/screenshots/a.png")
+        #expect(MarkdownParser.resolveImageURL(src: "/screenshots/a.png", base: base)?.absoluteString
+                == "https://raw.githubusercontent.com/zhihaofans/EasySwift/HEAD/screenshots/a.png")
+        #expect(MarkdownParser.resolveImageURL(src: "https://example.com/a.png", base: base)?.absoluteString
+                == "https://example.com/a.png")
+        #expect(MarkdownParser.resolveImageURL(src: "a.png", base: nil) == nil)
+        #expect(MarkdownParser.resolveImageURL(src: "  ", base: base) == nil)
+    }
+
+    /// 整段 README 里图片行不能把相邻文字吞成图片
+    @Test func imageLineInsideDocument() {
+        let readme="""
+        # 标题
+
+        <img src="a.png" width="300">
+
+        图片后的文字
+        """
+        let blocks=MarkdownParser.parse(readme, extended: true)
+        #expect(blocks[0] == .heading(level: 1, text: "标题"))
+        #expect(blocks[1] == .image(src: "a.png", alt: "", width: 300))
+        #expect(blocks[2] == .paragraph("图片后的文字"))
+    }
+}
