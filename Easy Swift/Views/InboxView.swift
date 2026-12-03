@@ -107,6 +107,12 @@ struct InboxView: View {
         } message: {
             Text(message ?? "")
         }
+        .alert("收件箱保存失败", isPresented: Binding(get: { store.storageError != nil },
+                                                  set: { if !$0 { store.clearStorageError() } })) {
+            Button("好", role: .cancel) { store.clearStorageError() }
+        } message: {
+            Text(store.storageError ?? "")
+        }
         .onAppear {
             // 分享扩展/其他进程写过文件之后再进来，能看到最新内容
             store.reload()

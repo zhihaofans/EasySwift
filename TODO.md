@@ -1,45 +1,35 @@
 # TODO · Easy Swift
 
-> **只放待办。** 已完成的事按版本记在 [CHANGELOG.md](CHANGELOG.md)；硬约束与验证方式见 [AGENTS.md](AGENTS.md)；架构以源码为准。
-> 新增条目要写清：**改哪里 + 怎么算做完**。不要记录本机绝对路径、账号、Token。
+> **只放待办。** 已完成按版本记 [CHANGELOG.md](CHANGELOG.md)，硬约束见 [AGENTS.md](AGENTS.md)。每条写清「改哪里 + 怎么算做完」；要拍板的进「待拍板」。
 
-最后更新：2026-11-19 · 待办 5 条 · 想法（未承诺）1 条
+## 先做（不依赖决策或设备，做完可验收）
 
-| 分区 | 含义 | 条数 |
-|---|---|---|
-| [P2 等条件](#p2--等条件缺设备缺权限或上架才需要) | 缺设备、缺权限、或上架才需要 | 5 |
-| [想法（未承诺）](#想法未承诺) | 没定要不要做，跨一个版本没动就删 | 1 |
+- [ ] **macOS 剪贴板编辑页补 `NavigationStack`** —— sheet 里没导航容器，标题与「完成」不渲染，而「完成」是 macOS 唯一保存入口。算完：能看到「完成」并保存成功。
+- [ ] **登录不能假成功 + 超时刷新要重启轮询** —— `XhsQRLoginService` 与 `XhsLoginView`（88/110 行）丢弃 `save(cookies:) -> Bool`，钥匙串写失败仍报成功；二维码超时后 `refresh()` 只 reload，`pollTask` 没清空。算完：写失败报错、超时后刷新能扫新码到成功。
+- [ ] **删掉剪贴板页 `.onChange(of: clips)` 里的 `getString()`** —— 参数在 `debugPrint` 前求值，Release 也读剪贴板、可能弹粘贴授权。算完：增删条目不再弹提示。
+- [ ] **图片 Referer 收口 + 历史缩略图失败占位** —— 四份 host→Referer 映射（解析页/历史/预览/下载）合成一份并补 `byteimg`；`RemoteImageThumb` 失败显示占位而非空白。算完：真实链接在解析、历史、预览、保存四条路径都能加载。
+- [ ] **搜索页二维码移出 `body`** —— `SearchView.QRSheetView` 在 body 里手搓 CIFilter（`QrcodeView` 已用 `.task(id:)`），改 `@State` + `.task(id:)` 并复用 `QrcodeUtil`。算完：重绘不再跑 CoreImage，码仍可扫。
 
----
+## 工程债（能立刻动手，但没有用户可见收益）
 
-## P2 · 等条件（缺设备、缺权限或上架才需要）
+- [ ] **清死代码** —— 删 `EmptyTextView` / `EmptyTextPageView` / `ListItemLoadingView` / `InputAlertViewOld` 与 `LinkParserView` 的 `appsThatCanOpen` / `appDisplayName`。算完：全仓无引用、双端构建绿。
+- [ ] **`WebParserView` 合并两份 Coordinator** —— iOS/macOS 逐行复制约 80 行。算完：验证码/轮询/超时行为一致。
+- [ ] **三处远程图片视图合并** —— `RemoteImageView` / `RemoteImageThumb` / `PreviewImagePage` 各一套加载与失败态。算完：三处共用、失败态一致（可只统一占位）。
 
-- [ ] **iPhone Duo 适配** —— 现状：App 在 Duo 上**以手机宽度窗口运行**，内容挤左、右侧大片留白，工具栏被压中间。
-      已确认与部署目标无关（提到 27 后重装仍如此），下一步查 Info.plist / Scene 声明或 `UIRequiresFullScreen`。
-      要做时按这套基线检查：
-      1. 机型基线：常规 iPhone（SE / 标准 / Pro Max）+ Duo（`iPhone19,4`，最低 iOS 27.1）
-      2. 不用固定宽度/写死高度：`maxWidth: .infinity` + `GridItem(.adaptive(minimum:))`
-      3. 尺寸变化要重排（`GeometryReader` + `.onChange`，或 `horizontalSizeClass`），不缓存首帧尺寸
-      4. `@State` / SwiftData 不因窗口变化重建
-      5. 安全区走 `safeAreaInset` / `ignoresSafeArea`，不写死 padding
-      6. 横竖屏 + 分屏：列表/网格/工具栏不裁切、按钮不被遮挡
-      7. 每次改动跑一次 Duo 并截图（截图必须带 `--display=1`）
-- [ ] **`PrivacyInfo.xcprivacy`** —— 用了 UserDefaults（CA92.1）等 Required Reason API，上架前必须补（ITMS-91053）。
-      现成模板可看 `~/Xcode/OhMyFile` 的 app + 扩展两份（需你同意后引用其结构，不复制文件）
-- [ ] **可选：App 锁（Face ID / Touch ID）** —— 剪贴板与收件箱里是私人内容。参考 OMF 的 `AppLockController`
-      （`LAContext` + `biometryInfo`），0.0.33 的 `AuthUtil` 已把可用性与类型收敛好。
-      **算完**：开启后冷启动 / 回前台需生物识别，关闭后不打扰
-- [ ] **分享扩展支持图片**（现在只收 text / url）—— OMF 用 `NSExtensionActivationSupportsImageWithMaxCount` 收图片。
-      要做需先定去处（相册 or 解析历史），否则收进来无处可放
-- [ ] **等真实样本的两条**（构造不出来，遇到再看日志）：
-      - `noteLoginWall()`：解析撞墙把 valid 降级 expired —— 私密/仅关注可见的笔记才撞墙，而这类笔记复制不出链接
-      - 「已登录 / 过期」三态在**小红书**上的界面文案 —— 抖音侧已截过图
+## 等条件
 
----
+- [ ] **iPhone Duo 适配** —— 仍按手机宽度窗口运行（内容挤左、工具栏压中间），已排除部署目标。算完：Duo（`iPhone19,4`，iOS 27.1+）全宽，横竖屏 + 分屏不裁切，附 `--display=1` 截图。
+- [ ] **`PrivacyInfo.xcprivacy`** —— Required Reason API 需声明，上架前必须补（ITMS-91053），App 与扩展各一份。算完：归档隐私报告无缺失。（模板参考 OhMyFile，需你同意）
+- [ ] **等真实样本** —— ① `noteLoginWall()` 把 valid 降级 expired；② 小红书三态文案。算完：各留一条日志或截图。
+
+## 待拍板（定了才拆成任务）
+
+- [ ] **GitHub 去留** —— 保留则修列表三态（`isLoadingError` 只置 true 从不复位 → 断网一次永远报错；空结果无限转圈）；移除则删入口/服务/模型/设置。建议：保留只修三态。
+- [ ] **Release 日志记什么** —— `debugPrint` 整体 `#if DEBUG`，Release 导出几乎为空。A 只记失败路径（建议）/ B 也记关键 info / C 删掉导出。
+- [ ] **分享扩展收图片的落点** —— 相册（建议，不动模型）/ 解析历史（要扩模型）/ 不做。
+- [ ] **App 锁要不要做** —— 剪贴板/收件箱是私人内容，`AuthUtil` 已可用。建议：先不做。
+- [ ] **`LinkParserView` 是否现在拆** —— 889 行 / 29 个 `@State` / 7 个弹层。建议：只删死代码，等下次大改。
 
 ## 想法（未承诺）
 
-- [ ] **详情页渐进加载** —— 列表 200px、详情 1200px 各下一次，同一张图首次会下两遍。
-      做法：详情先用 200px 立即显示，再换 1200px。**代价**：会闪一次换图。没定要不要做。
-
----
+- **详情页渐进加载** —— 先用 200px 再换 1200px，代价是闪一次；跨一个版本没动就删。

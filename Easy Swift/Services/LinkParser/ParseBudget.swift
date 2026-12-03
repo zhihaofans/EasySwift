@@ -53,36 +53,41 @@ enum ParseBudget {
 }
 
 extension ParseBudget {
-    /// 统一执行器：整次时限 + 可恢复错误重试。
+    /// 统一执行器：**整次**时限 + 可恢复错误重试。
     ///
-    /// 抽成函数而不是写在注册表里，是为了能用假操作测：正常返回 / 失败两次后成功 /
-    /// 一直失败 / 超时 / 不该重试的错误（风控）各一条。
+    /// 关键语义：`timeout` 是"这次解析最多花多久"（含所有重试与退避），不是"每次尝试的上限"。
+    /// 之前 `withTimeout` 在循环内部，最坏会跑出 3×45s + 退避，和文档承诺的 45s 不符。
     ///
     /// - Parameters:
-    ///   - timeout: 单次尝试的时限（默认整次解析上限）
+    ///   - timeout: 整次预算（含重试）
     ///   - policy: 重试策略，`delay(forAttempt:)` 返回 nil 表示不再重试
     ///   - onRetry: 即将重试时回调（第几次尝试），用于给 UI 报进度
     static func run<T: Sendable>(
         timeout: TimeInterval = ParseBudget.wholeParse,
         policy: RetryPolicy = ParseBudget.networkRetry,
-        onRetry: @Sendable (Int) -> Void = { _ in },
+        onRetry: @escaping @Sendable (Int) -> Void = { _ in },
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        var attempt=1
-        while true {
-            do {
-                return try await withTimeout(timeout, operation: operation)
-            } catch let timeoutError as TimeoutError {
-                // 超时不重试：重试只会让用户再等一轮同样的时间
-                debugPrint(.parsing, "[解析] 超过 \(Int(timeout))s 未完成，放弃（\(timeoutError)）")
-                throw LinkParseError.network
-            } catch {
-                guard isRetryable(error), let delay=policy.delay(forAttempt: attempt) else { throw error }
-                debugPrint(.parsing, "[解析] 第 \(attempt) 次失败（\(error.localizedDescription)），\(String(format: "%.1f", delay))s 后重试")
-                onRetry(attempt + 1)
-                try? await Task.sleep(for: .seconds(delay))
-                attempt += 1
+        do {
+            return try await withTimeout(timeout) {
+                var attempt=1
+                while true {
+                    do {
+                        return try await operation()
+                    } catch {
+                        guard isRetryable(error), let delay=policy.delay(forAttempt: attempt) else { throw error }
+                        debugPrint(.parsing, "[解析] 第 \(attempt) 次失败（\(error.localizedDescription)），\(String(format: "%.1f", delay))s 后重试")
+                        onRetry(attempt + 1)
+                        // 不用 try?：外层超时会取消这里，让循环立刻退出，而不是继续下一次尝试
+                        try await Task.sleep(for: .seconds(delay))
+                        attempt += 1
+                    }
+                }
             }
+        } catch is TimeoutError {
+            // 整次预算用完：超时不重试，直接报网络错误，别让用户再等一轮
+            debugPrint(.parsing, "[解析] 整次预算 \(Int(timeout))s 用完，放弃")
+            throw LinkParseError.network
         }
     }
 }

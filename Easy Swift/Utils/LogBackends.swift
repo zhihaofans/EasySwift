@@ -285,16 +285,20 @@ enum AppLogging {
 
     /// 导出前过滤凭据值：保留键名，值替换成 ***
     static func desensitize(_ text: String) -> String {
-        let patterns=[
-            #"(?i)(web_session|a1|webid|gid|xsec_token|xsec_source|id_token|access_token|refresh_token|token|cookie|authorization)([=:]\s*)([^;\s&"'\\]+)"#,
+        // 键名保留、值替换成 ***。
+        // authorization 单独一条：值里常有 `Bearer <token>` 这种带空格的形式，
+        // 用下面"值不含空格"的通用规则只会打掉 `Bearer`，token 原样导出（评审发现）。
+        let patterns: [(pattern: String, template: String)]=[
+            (#"(?i)(web_session|a1|webid|gid|xsec_token|xsec_source|id_token|access_token|refresh_token|token|cookie)([=:]\s*)([^;\s&"'\\]+)"#, "$1$2***"),
+            (#"(?i)(authorization)(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|digest|token)\s+)?([^\s;,"']+)"#, "$1$2***"),
         ]
         var result=text
-        for pattern in patterns {
-            guard let regex=try? NSRegularExpression(pattern: pattern) else { continue }
+        for entry in patterns {
+            guard let regex=try? NSRegularExpression(pattern: entry.pattern) else { continue }
             let range=NSRange(result.startIndex..., in: result)
             result=regex.stringByReplacingMatches(in: result,
                                                   range: range,
-                                                  withTemplate: "$1$2***")
+                                                  withTemplate: entry.template)
         }
         return result
     }

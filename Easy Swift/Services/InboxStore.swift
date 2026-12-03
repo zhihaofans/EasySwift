@@ -25,11 +25,17 @@ final class InboxStore: ObservableObject {
     /// 最新在前
     @Published private(set) var items: [InboxItem]=[]
 
+    /// 落盘失败的提示（nil = 正常）。UI 必须显示它，否则界面与磁盘会分叉
+    @Published private(set) var storageError: String?
+
     private let fileURL: URL
+    /// 保存实现（默认原子写 JSON）；测试注入失败实现来验证"失败要暴露"
+    private let saveHandler: ([InboxItem], URL) -> Bool
     /// 当前是否真的落在 App Group 容器里
     private(set) var usesAppGroup=false
 
-    init(fileURL: URL? = nil) {
+    init(fileURL: URL? = nil, saveHandler: (([InboxItem], URL) -> Bool)? = nil) {
+        self.saveHandler=saveHandler ?? { items, url in InboxFile.save(items, to: url) }
         if let fileURL {
             self.fileURL=fileURL
             usesAppGroup=false
@@ -61,6 +67,7 @@ final class InboxStore: ObservableObject {
     @discardableResult
     func add(_ rawText: String, source: InboxSource) -> InboxItem? {
         guard let item=InboxFile.append(rawText: rawText, source: source, to: fileURL) else {
+            storageError="收件箱写入失败（磁盘空间或 App Group 权限问题），这条没有保存"
             debugPrint(.inbox, "[收件箱] 写入失败（磁盘或权限问题），文件=\(fileURL.path)")
             return nil
         }
@@ -102,10 +109,22 @@ final class InboxStore: ObservableObject {
         items.filter { !$0.handled }.count
     }
 
-    private func persist() {
-        if !InboxFile.save(items, to: fileURL) {
+    /// 落盘：失败时把内存回滚到磁盘状态并暴露错误，避免"界面显示已删、重启又复活"
+    @discardableResult
+    private func persist() -> Bool {
+        guard saveHandler(items, fileURL) else {
             debugPrint(.inbox, "[收件箱] 保存失败，文件=\(fileURL.path)")
+            storageError="保存失败：改动没有写入磁盘（磁盘空间或权限问题），已恢复到磁盘上的内容"
+            load()
+            return false
         }
+        storageError=nil
+        return true
+    }
+
+    /// UI 展示完错误后调用
+    func clearStorageError() {
+        storageError=nil
     }
 
     // MARK: - 剪贴板

@@ -57,6 +57,12 @@
 
 **修复**
 
+- `ParseBudget` 的整次预算名不副实：`withTimeout` 原来在重试循环**内部**，最坏 3×45s + 退避；
+  改为预算包住整个重试循环，超时不再重试（重试时 `Task.sleep` 会被取消，循环立即退出）
+- 日志导出脱敏漏 `Authorization: Bearer <token>`：值里带空格，通用规则只打掉 `Bearer`，
+  token 原样进导出文件；单独一条规则覆盖 `Bearer` / `Basic` / `Digest` / `Token` 形式
+- 收件箱落盘失败不再静默：`InboxStore.persist()` 失败时暴露 `storageError` 并在收件箱页弹提示，
+  同时把内存回滚到磁盘状态（避免"界面显示已删、重启又复活"）；保存实现可注入，便于测试
 - 抖音 `u_code` 解码整数溢出**崩溃**：输入来自分享链接 query，任何人可拼；原来 `value * 23 + digit`
   溢出时是 trap。改为带溢出检查（超出 UInt64 返回 `nil`），解析器自然降级
 - 动图 / Live Photo **下标错位**：三处结果映射（小红书 `images(from:)`、抖音 HTTP、抖音 WebView）
