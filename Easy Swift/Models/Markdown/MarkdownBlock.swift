@@ -25,7 +25,7 @@ enum MarkdownBlock: Equatable {
 enum MarkdownParser {
     static func parse(_ text: String, extended: Bool) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
-        let lines = text.components(separatedBy: .newlines)
+        let lines = normalizeHTML(text).components(separatedBy: .newlines)
 
         var index = 0
         var paragraph: [String] = []
@@ -115,6 +115,73 @@ enum MarkdownParser {
 
         flushParagraph()
         return blocks
+    }
+
+    /// GitHub README 里大量混排 HTML（`<div align="center">`、`<a>`、`<br>`、`<picture>`）。
+    /// 不处理的话这些标签会原样出现在正文里。规则：
+    /// - 代码块（``` 之间）原样保留，不做任何替换
+    /// - `<img>` 留给 `imageBlock` 处理
+    /// - `<a href>` → Markdown 链接；`<summary>` → 加粗；`<br>` → 换行
+    /// - 其余**已知** HTML 标签只去掉标签本身，保留内部文字
+    /// - 整行只剩标签的（如 `<div>` / `</div>`）变成空行，不会把段落连成一片
+    static func normalizeHTML(_ text: String) -> String {
+        var result: [String]=[]
+        var inFence=false
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed=line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inFence.toggle()
+                result.append(line)
+                continue
+            }
+            if inFence {
+                result.append(line)
+                continue
+            }
+            let normalized=normalizeHTMLLine(line)
+            // 纯标签行（去掉后为空、原文非空）→ 空行，避免段落被错误合并
+            result.append(normalized.trimmingCharacters(in: .whitespaces).isEmpty && !trimmed.isEmpty ? "" : normalized)
+        }
+        return result.joined(separator: "\n")
+    }
+
+    private static func normalizeHTMLLine(_ line: String) -> String {
+        var text=line
+
+        // <a href="url" ...>文字</a> → [文字](url)
+        text=replace(#"<a\s+[^>]*?href=["']([^"']+)["'][^>]*>(.*?)</a>"#,
+                     in: text,
+                     with: "[$2]($1)")
+
+        // <summary>标题</summary> → **标题**
+        text=replace(#"<summary[^>]*>(.*?)</summary>"#, in: text, with: "**$1**")
+
+        // 换行
+        text=replace(#"<br\s*/?>"#, in: text, with: "\n")
+
+        // 其余已知标签：只去标签、保留文字
+        let tags=["div", "p", "center", "details", "picture", "source", "figure", "figcaption",
+                  "b", "strong", "i", "em", "code", "kbd", "sub", "sup", "span", "u", "s", "del",
+                  "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li",
+                  "table", "thead", "tbody", "tr", "td", "th", "hr"]
+        for tag in tags {
+            text=replace(#"<\s*/?\s*"# + tag + #"\b[^>]*>"#, in: text, with: "")
+        }
+
+        // 常见实体
+        let entities=["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'"]
+        for (entity, value) in entities {
+            text=text.replacingOccurrences(of: entity, with: value)
+        }
+        return text
+    }
+
+    private static func replace(_ pattern: String, in text: String, with template: String) -> String {
+        guard let regex=try? NSRegularExpression(pattern: pattern,
+                                                 options: [.caseInsensitive, .dotMatchesLineSeparators])
+        else { return text }
+        let range=NSRange(text.startIndex..., in: text)
+        return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
     }
 
     /// 整行图片：Markdown `![alt](src)` 或 HTML `<img ... src="..." ...>`

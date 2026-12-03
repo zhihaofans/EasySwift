@@ -161,3 +161,62 @@ struct MarkdownImageBlockTests {
         #expect(blocks[2] == .paragraph("图片后的文字"))
     }
 }
+
+// MARK: - HTML 混排（GitHub README 真实情况）
+
+struct MarkdownHTMLNormalizeTests {
+    /// 截图里的问题：`<div align="center">` 原样显示
+    @Test func containerTagsAreRemoved() {
+        let text="""
+        <div align="center">
+
+        # 标题
+
+        </div>
+        """
+        let blocks=MarkdownParser.parse(text, extended: true)
+        #expect(blocks == [.heading(level: 1, text: "标题")])
+    }
+
+    @Test func anchorBecomesLink() {
+        let blocks=MarkdownParser.parse(#"<a href="https://example.com">English</a>"#, extended: true)
+        #expect(blocks == [.paragraph("[English](https://example.com)")])
+    }
+
+    @Test func inlineTagsKeepText() {
+        let blocks=MarkdownParser.parse("<b>粗体</b>和<code>代码</code>", extended: true)
+        #expect(blocks == [.paragraph("粗体和代码")])
+    }
+
+    @Test func breakBecomesNewline() {
+        let blocks=MarkdownParser.parse("第一行<br>第二行", extended: true)
+        #expect(blocks == [.paragraph("第一行\n第二行")])
+    }
+
+    /// 代码块里的 HTML 必须原样保留（不能被规范化掉）
+    @Test func htmlInsideCodeFenceIsUntouched() {
+        let text="""
+        ```html
+        <div align="center">示例</div>
+        ```
+        """
+        let blocks=MarkdownParser.parse(text, extended: true)
+        #expect(blocks == [.code(#"<div align="center">示例</div>"#, language: "html")])
+    }
+
+    @Test func entitiesAreDecoded() {
+        let blocks=MarkdownParser.parse("a&nbsp;b &amp; c", extended: true)
+        #expect(blocks == [.paragraph("a b & c")])
+    }
+
+    @Test func pictureKeepsImg() {
+        let text="""
+        <picture>
+        <source srcset="a.webp" type="image/webp">
+        <img src="a.png" alt="图">
+        </picture>
+        """
+        let blocks=MarkdownParser.parse(text, extended: true)
+        #expect(blocks == [.image(src: "a.png", alt: "图", width: nil)])
+    }
+}
