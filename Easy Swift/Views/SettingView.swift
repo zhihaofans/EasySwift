@@ -27,6 +27,23 @@ struct SettingView: View {
     @State private var xhsState: XiaohongshuLoginState = .unknown
     /// 日志导出：生成期间禁点，失败给提示
     @State private var isExportingLogs = false
+    /// 视频号：元宝登录态（视频直链用）
+    @State private var showingWxChannelsCookie=false
+    @State private var showingYuanbaoLogin=false
+    @State private var wxAuthState: WeChatChannelsAuthState = .unknown
+
+    private var wxAuthStateText: String {
+        switch wxAuthState {
+        case .unknown: return "未配置"
+        case .valid: return "已配置"
+        case .expired: return "已失效，请更新"
+        }
+    }
+
+    private func refreshWxAuthState() async {
+        let state=await WeChatChannelsSession.shared.state()
+        await MainActor.run { wxAuthState=state }
+    }
 
     /// 导出最近 7 天日志：生成 txt → 交给系统分享
     private func exportLogs() {
@@ -111,6 +128,47 @@ struct SettingView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Section(header: Text("微信视频号")) {
+                    HStack {
+                        Text("元宝登录态")
+                        Spacer()
+                        Text(wxAuthStateText)
+                            .foregroundStyle(wxAuthState == .expired ? Color.orange : Color.secondary)
+                    }
+                    Button("元宝登录") {
+                        showingYuanbaoLogin=true
+                    }
+                    // iPhone 宽度放不下 PC 版登录页；iPad/macOS 用全屏/宽视口才能拿到 PC 形态
+                    // （sheet 只有 ~600pt，站点会判成移动端，微信登录按钮直接禁用）
+                    #if os(iOS)
+                    .fullScreenCover(isPresented: $showingYuanbaoLogin) {
+                        YuanbaoLoginView(onSaved: { Task { await refreshWxAuthState() } })
+                    }
+                    #else
+                    .sheet(isPresented: $showingYuanbaoLogin) {
+                        YuanbaoLoginView(onSaved: { Task { await refreshWxAuthState() } })
+                    }
+                    #endif
+                    Button("手动填写 Cookie") {
+                        showingWxChannelsCookie=true
+                    }
+                    // sheet 挂在按钮上：同一个视图已挂三个 sheet，再加会互相干扰
+                    .sheet(isPresented: $showingWxChannelsCookie) {
+                        WeChatChannelsCookieView(onSaved: { Task { await refreshWxAuthState() } })
+                    }
+                    if wxAuthState != .unknown {
+                        Button("清除元宝登录态", role: .destructive) {
+                            Task {
+                                await WeChatChannelsSession.shared.clear()
+                                await refreshWxAuthState()
+                            }
+                        }
+                    }
+                    Text("视频号视频直链需要元宝网页登录态；Cookie 只存钥匙串，日志不打印。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section(header: Text("日志")) {
                     Button {
                         exportLogs()
@@ -169,6 +227,16 @@ struct SettingView: View {
             XhsCookieEditView(onSaved: {
                 Task { await refreshXhsLoginState() }
             })
+        }
+        // 首次进入时读一次视频号登录态（状态在钥匙串里，不缓存在 View 上）
+        .task {
+            await refreshWxAuthState()
+            #if DEBUG
+            // 截图/手测用：直接打开元宝扫码面板
+            if ProcessInfo.processInfo.arguments.contains("-openYuanbaoLogin") {
+                showingYuanbaoLogin=true
+            }
+            #endif
         }
     }
 

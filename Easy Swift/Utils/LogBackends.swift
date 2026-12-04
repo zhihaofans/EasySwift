@@ -289,7 +289,7 @@ enum AppLogging {
         // authorization 单独一条：值里常有 `Bearer <token>` 这种带空格的形式，
         // 用下面"值不含空格"的通用规则只会打掉 `Bearer`，token 原样导出（评审发现）。
         let patterns: [(pattern: String, template: String)]=[
-            (#"(?i)(web_session|a1|webid|gid|xsec_token|xsec_source|id_token|access_token|refresh_token|token|cookie)([=:]\s*)([^;\s&"'\\]+)"#, "$1$2***"),
+            (#"(?i)(web_session|a1|webid|gid|xsec_token|xsec_source|id_token|access_token|refresh_token|hy_token|hy_user|token|cookie)([=:]\s*)([^;\s&"'\\]+)"#, "$1$2***"),
             (#"(?i)(authorization)(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|digest|token)\s+)?([^\s;,"']+)"#, "$1$2***"),
         ]
         var result=text

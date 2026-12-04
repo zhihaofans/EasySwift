@@ -59,10 +59,62 @@ struct WeChatChannelsParser: LinkParser {
             throw LinkParseError.unknown("视频号接口错误：\(message)")
         }
 
+        if let diagnostics=Self.feedDiagnostics(body: response.body) {
+            debugPrint(.parsing, "[视频号] 元宝数据: \(diagnostics)")
+        }
+
         var result=try Self.makeResult(payload.data, code: code, previewURL: previewURL)
         result.finalURL=previewURL
-        debugPrint(.parsing, "[视频号] 解析成功: 标题=\(result.title ?? "nil") 图=\(result.images.count) 视频=\(result.videos.count)")
+
+        // 视频内容：有元宝登录态就去要直链（公开接口永远不给）。
+        // 注意：实测公开预览的 feedInfo **没有 mediaType 字段**（字段只有 coverUrl/picInfo/description…），
+        // 所以不能靠 mediaType==4 判断；用「没有图片 → 视为视频」这个特征更可靠。
+        let feed=payload.data?.feedInfo
+        let looksLikeVideo = feed?.mediaType == 4 || (feed?.picInfo?.isEmpty ?? true)
+        if looksLikeVideo {
+            let cover=result.images.first
+            if let cookie=await WeChatChannelsSession.shared.cookieHeader() {
+                do {
+                    let videoURL=try await WeChatChannelsVideoService().videoURL(code: code, cookieHeader: cookie)
+                    await WeChatChannelsSession.shared.markValid()
+                    result.videos=[videoURL]
+                    result.videoCovers=[cover]
+                    result.images=[]          // 视频已经能播，封面交给 videoCovers，避免重复展示
+                    result.notice=nil
+                } catch LinkParseError.needLogin {
+                    await WeChatChannelsSession.shared.markExpired()
+                    result.notice="元宝登录态已失效，去「设置 → 微信视频号」更新 Cookie"
+                } catch LinkParseError.emptyResult {
+                    result.notice="接口没有返回视频地址（可能是图文或受限内容）"
+                } catch {
+                    debugPrint(.parsing, "[视频号] 直链获取失败: \(error.localizedDescription)")
+                    result.notice="视频直链获取失败：\(error.localizedDescription)"
+                }
+            } else {
+                result.notice="视频直链需要元宝登录态：设置 → 微信视频号"
+            }
+        }
+
+        let titleForLog=(result.title ?? "nil").replacingOccurrences(of: "\n", with: " ")
+        debugPrint(.parsing, "[视频号] 解析成功: 标题=\(titleForLog) 图=\(result.images.count) 视频=\(result.videos.count)")
         return result
+    }
+
+    /// 只描述响应结构（字段名、mediaType、有没有视频字段），不打印正文：
+    /// 正文里有带时效的地址，日志会被导出
+    static func feedDiagnostics(body: String) -> String? {
+        guard let data=body.data(using: .utf8),
+              let root=try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let payload=root["data"] as? [String: Any]
+        let feed=payload?["feedInfo"] as? [String: Any]
+        let keys=(feed?.keys.sorted() ?? []).joined(separator: ",")
+        let mediaType=feed?["mediaType"] as? Int
+        let hasH264=(feed?["h264VideoInfo"] as? [String: Any]) != nil
+        let hasH265=(feed?["h265VideoInfo"] as? [String: Any]) != nil
+        let hasVideoURL=(feed?["videoUrl"] as? String)?.isEmpty == false
+        let picCount=(feed?["picInfo"] as? [[String: Any]])?.count ?? 0
+        return "mediaType=\(mediaType.map(String.init) ?? "nil") h264=\(hasH264) h265=\(hasH265) videoUrl=\(hasVideoURL) 图=\(picCount) 字段=[\(keys)]"
     }
 
     // MARK: - 链接形态
@@ -124,11 +176,13 @@ struct WeChatChannelsParser: LinkParser {
         }
 
         var images: [URL]=[]
-        if feed.mediaType == 2 {
-            // 图文：picInfo 里是每一张图
-            images=(feed.picInfo ?? []).compactMap { raw in
-                raw.url.flatMap { URL(string: $0) }
-            }
+        // 实测公开接口不给 mediaType，只能用 picInfo 判断图文/视频：
+        // 有 picInfo → 图文多图；没有 → 视频，先拿封面占位（能不能取到直链另说）
+        let pics=(feed.picInfo ?? []).compactMap { raw in
+            raw.url.flatMap { URL(string: $0) }
+        }
+        if !pics.isEmpty {
+            images=pics
         } else if let cover=feed.coverUrl.flatMap({ URL(string: $0) }) {
             // 视频：公开接口没有直链，先把封面当图片，让用户至少能保存封面
             images=[cover]

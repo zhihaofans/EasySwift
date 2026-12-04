@@ -9,6 +9,13 @@
 
 **新增**
 
+- **微信视频号视频直链**（需元宝登录态）：设置页「微信视频号」可**在 App 内登录元宝**（官方登录页；
+      网站提示「当前环境不支持微信登录」，走**手机号 + 验证码**；登录后轮询 Cookie 并用 `/api/getuserinfo` 复核，
+      200 才写钥匙串），也可手动粘贴 Cookie。**真机验证通过**：登录后解析同一条视频号链接，
+      日志 `拿到直链 host=finder.video.qq.com`、结果 `图=0 视频=1`；
+      解析时先按文档两步走：`yuanbao get_parse_result` 换 `token`/`eid` → `channels feed/get_feed_info`
+      取 `h264 → h265 → videoUrl`，拿到后进入结果页可直接「保存视频」。鉴权失效码（20000/401/1001/20036）
+      统一映射为「元宝登录态已失效」；`hy_user` / `hy_token` 已加入日志导出脱敏
 - **微信视频号公开元数据解析**（`WeChatChannelsParser`，无需登录）：识别 `weixin.qq.com/sph/{短码}` 与
       `channels.weixin.qq.com/finder-preview/pages/sph?id={短码}`，POST 预览接口取文案、作者、封面/图文图片；
       视频内容只展示封面并提示"直链需元宝登录态"（方案已记 TODO）。已注册进 `LinkParserRegistry`，
@@ -50,6 +57,14 @@
 
 **变更**
 
+- 元宝登录页支持**缩放**（工具栏放大/缩小 + 双指缩放，WebView 外层可滚动）
+- **二维码提取**：先找主文档里的 `connect/qrcode/{uuid}` 或 data-URI 图（带黑白像素校验）；
+  二维码在 `open.weixin.qq.com` **跨域 iframe** 里读不到 DOM，改为用 `WKWebView.takeSnapshot` 截 iframe 区域，
+  原生放大显示（iPhone / iPad 均验证通过：日志 `已从微信 iframe 截图提取二维码（200x400）`）
+- 元宝登录页在 iPhone 上也**强制桌面宽度**（WebView 固定 1280×900 再等比缩放）：手机端同样能拿到
+  PC 版登录弹窗（微信入口不再因宽度被判成移动端而禁用）；二维码若能提取会用原生尺寸盖在页面上
+- 视频号判断图文/视频不再依赖 `mediaType`（实测公开接口不返回该字段）：改为「`picInfo` 非空 → 图文多图，
+  否则视为视频并尝试取直链」；日志里把多行标题的换行替换成空格，避免一行日志被劈成两行
 - GitHub 列表加载改用 **`redacted` 骨架卡片**（直接复用真实卡片再 redacted，尺寸/材质/字号完全一致）：
       加载中显示骨架、失败显示错误、加载完成且为空显示空态；每次加载开始时复位错误状态
       （原来 `isLoadingError` 只置 true 从不复位，断网一次后永远报错）

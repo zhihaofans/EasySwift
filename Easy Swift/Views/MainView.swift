@@ -74,6 +74,10 @@ struct MainView: View {
         if ProcessInfo.processInfo.arguments.contains("-openGithub") {
             return .github
         }
+        if ProcessInfo.processInfo.arguments.contains("-openSettings")
+            || ProcessInfo.processInfo.arguments.contains("-openYuanbaoLogin") {
+            return .settings
+        }
         #endif
         return .inbox
     }
