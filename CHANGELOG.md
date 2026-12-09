@@ -5,128 +5,25 @@
 
 ---
 
-## [Unreleased]
+## 0.5.4 (13) · 2026-12-09
 
 **新增**
 
-- **微信视频号视频直链**（需元宝登录态）：设置页「微信视频号」可**在 App 内登录元宝**（官方登录页；
-      网站提示「当前环境不支持微信登录」，走**手机号 + 验证码**；登录后轮询 Cookie 并用 `/api/getuserinfo` 复核，
-      200 才写钥匙串），也可手动粘贴 Cookie。**真机验证通过**：登录后解析同一条视频号链接，
-      日志 `拿到直链 host=finder.video.qq.com`、结果 `图=0 视频=1`；
-      解析时先按文档两步走：`yuanbao get_parse_result` 换 `token`/`eid` → `channels feed/get_feed_info`
-      取 `h264 → h265 → videoUrl`，拿到后进入结果页可直接「保存视频」。鉴权失效码（20000/401/1001/20036）
-      统一映射为「元宝登录态已失效」；`hy_user` / `hy_token` 已加入日志导出脱敏
-- **微信视频号公开元数据解析**（`WeChatChannelsParser`，无需登录）：识别 `weixin.qq.com/sph/{短码}` 与
-      `channels.weixin.qq.com/finder-preview/pages/sph?id={短码}`，POST 预览接口取文案、作者、封面/图文图片；
-      视频内容只展示封面并提示"直链需元宝登录态"（方案已记 TODO）。已注册进 `LinkParserRegistry`，
-      收件箱里视频号链接会自动出现「解析」
-- **GitHub 仓库详情页**：点列表卡片打开（sheet 呈现，避开宽屏 detail 没有稳定导航栈的问题）。
-      先显示卡片已有数据，再用 `GET /repos/{full_name}` 补 star / fork / issue / watch、语言、许可证、
-      话题，并拉 README；支持「在浏览器打开」「复制克隆命令」「复制仓库名」。
-      README 是**阅读模式**（复用 OhMyFile 的 Markdown 解析与渲染）：标题 / 段落 / 列表 / 任务列表 /
-      引用 / 代码块 / 表格 / 分隔线 / 行内语法（含删除线），解析器有 9 条单元测试。
-      **图片**：同时支持 `![alt](相对路径)` 与 GitHub 常见的 HTML `<img src width alt>`，
-      相对路径按 `raw.githubusercontent.com/{repo}/HEAD/` 解析，图片走共享缓存（新增 6 条用例）。
-      **README 取不到的问题**：API 未登录时容易撞 60 次/小时限流（实测本机 IP 已 403），
-      改为 API → JSON base64 兼容 → **raw.githubusercontent 兜底** 三级；请求头补回 UA
-      （`HttpUtil.setHeader` 是整体替换，之前把默认 UA 冲掉）
-      接口错误按响应体 `message` 分类（404 / 401 / 限流），失败不阻塞页面
-- **单元测试 target（Swift Testing）**：新增 `Easy SwiftTests`，38 个用例 / 7 个 suite，
-      iOS 模拟器与 macOS 都能跑（`xcodebuild test`）。
-      覆盖：抖音 base23 编解码、小红书分享者解码与昵称提取、收件箱分类与链接抽取、
-      缓存键规范化（抖音子域名轮换）、权限状态映射（含 0.0.33 的 `.misconfigured`）、
-      解析超时与重试策略、历史条目摘要与毫秒时间、相对时间显示
-- **远程图片缓存**（`RemoteImageCache`）：内存 + 磁盘 + 并发合并，滚动不重复下载；
-  解码走 `ImageUtil.downsample`（ImageIO 直接出缩略图，不解原图），**按 EXIF 方向转正**并缩到目标像素
-  - 解析页缩略图 1200px、历史列表 200px、全屏预览 3000px，同图不同尺寸分开缓存
-  - **缓存键规范化**：抖音 CDN 的图片地址每次解析都会换时效签名（`x-expires` / `x-signature`），
-    连**子域名都在换**（实测同图在 `p3-pc-sign` / `p9-sign` / `p11-sign` 之间轮换），
-    所以 CDN 图只按 `path` 做键；其它站点只剥易变参数。真机日志：命中内存 76 / 网络下载 32
-  - 落盘为重编码 JPEG（方向归一为 1、体积更小），断网也能显示已看过的图；真机已落盘 133 个文件
-  - 替换掉三处各自 `URLSession` 拉原图的实现（含删除预览页私有缓存）
-- **SwiftUI 组件样例集**：「Swift UI测试」页改成索引 + 8 类可交互样例（基础控件 / 布局与容器 /
-  列表与搜索 / 弹层 / 文件与拖放 / 交互与反馈 / 文本与隐私 / 表格 Table），索引可搜索；
-  每张卡片写清 API 用途与平台差异（如 macOS 无 `fullScreenCover`、无 `grouped` 列表样式）
-- **导出完整日志**：设置页「导出日志」把最近 7 天的日志打包成 txt 交给系统分享；
-  内容含 App 版本 / 构建号 / 系统版本 / 导出时间，**导出前过滤 web_session / a1 / token / cookie 等凭据值**
-  （`***` 替换，键名保留），文件头注明已脱敏
-- **文件日志后端**：`Application Support/Logs/app-YYYYMMDD.log`，按天滚动、单文件 5MB 上限（超出轮转为 `.log.1`）、保留 7 天。
-  采用它是因为 `LogExporter` 只能读 OSLogStore 的有限窗口、debug 级默认不落盘，导不出「从启动到现在」的完整日志
-- **日志分类**：`app` / `parsing` / `inbox` / `ui`，通过 `debugPrint(.parsing, …)` 标注（共归类 58 处调用）；
-  OSLog 按 category 建 `Logger`，导出文本里带 `[分类]` 列
+- 微信视频号：解析公开元数据；在设置里登录元宝后取视频直链，可直接保存视频
+- 元宝登录面板：官方登录页内完成手机号登录，二维码自动提取放大，登录成功自动保存
+- GitHub 仓库详情页（README 渲染 + 骨架屏）；Markdown 阅读模式
+- 远程图片缓存（内存 + 磁盘 + 并发合并）、单元测试 target、日志导出与按天滚动文件日志
 
 **变更**
 
-- 元宝登录页支持**缩放**（工具栏放大/缩小 + 双指缩放，WebView 外层可滚动）
-- **二维码提取**：先找主文档里的 `connect/qrcode/{uuid}` 或 data-URI 图（带黑白像素校验）；
-  二维码在 `open.weixin.qq.com` **跨域 iframe** 里读不到 DOM，改为用 `WKWebView.takeSnapshot` 截 iframe 区域，
-  原生放大显示（iPhone / iPad 均验证通过：日志 `已从微信 iframe 截图提取二维码（200x400）`）
-- 元宝登录页在 iPhone 上也**强制桌面宽度**（WebView 固定 1280×900 再等比缩放）：手机端同样能拿到
-  PC 版登录弹窗（微信入口不再因宽度被判成移动端而禁用）；二维码若能提取会用原生尺寸盖在页面上
-- 视频号判断图文/视频不再依赖 `mediaType`（实测公开接口不返回该字段）：改为「`picInfo` 非空 → 图文多图，
-  否则视为视频并尝试取直链」；日志里把多行标题的换行替换成空格，避免一行日志被劈成两行
-- GitHub 列表加载改用 **`redacted` 骨架卡片**（直接复用真实卡片再 redacted，尺寸/材质/字号完全一致）：
-      加载中显示骨架、失败显示错误、加载完成且为空显示空态；每次加载开始时复位错误状态
-      （原来 `isLoadingError` 只置 true 从不复位，断网一次后永远报错）
-- 列表时间显示换成相对时间（`RelativeTimeFormatter`）：收件箱列表/详情、解析历史
-  从「11月18日 23:47」变成「3 分钟前 / 昨天」。跟随用户 locale 与时区；未来时间不会被说成「刚刚」
-- **解析时限与重试收口到 `ParseBudget`**：HTTP 12s / 抖音 WebView 18s / JS 求值 3s / 整次解析 45s，
-  解析器里不再各写魔法数字；网络类错误自动重试（3 次，0.6s → 1.2s），
-  风控、登录墙、内容不存在不重试（重试只会让用户多等）
-- **装饰性请求限时 4s**：分享者昵称、抖音 sec_uid 这类「有更好、没有也能用」的信息。
-  实测小红书昵称接口会跳验证码页、把整次解析拖到 **26 秒**（那条笔记本身 1 秒内就解析完了）
-- 文件写入统一走 SwiftUtils `FileUtil`（0.0.33）：媒体下载临时文件改用 `createUniqueFile`（内核级判重，
-  并发保存不再撞名），图片缓存落盘 / 日志导出 / 日志目录清理改用 `FileUtil.write` / `read` / `removeIfExists`
-  - **例外**：`InboxShared` 保持 Foundation 写法 —— 它同时编进分享扩展，而扩展刻意不链接 SwiftUtils；
-    已在代码里注明原因，避免以后"统一化"把扩展编译搞挂
-- 日志后端切换：App 启动时配置 `OSLogBackend`（subsystem = bundle id），DEBUG 为
-  「控制台 + 系统日志」双写、RELEASE 只写系统日志；去掉 `debugPrint` 里对抗 stdout 缓冲的 `fflush`
-  （实测：只切 OSLog 后 `devicectl --console` 里应用日志全消失，所以 DEBUG 保留控制台通道）
-- 升级 SwiftUtils `0.0.28 → 0.0.33`：移除 swift-log 依赖（`Package.resolved` 里已无 `swift-log`），
-  工程回到只用 SwiftUtils + CrashKit 两个包
-  - `PermissionUtil` 新增 `.misconfigured`（Info.plist 缺 usage key）→ `MediaSaveError` 新增
-    `permissionMisconfigured`，文案指向「配置缺失」而不是让用户去设置；批量保存同样整批停下
-  - swift-log 移除 → 项目只用 `LogUtil.d`，无 `Logger` / `metadata` 用法，无需改调用点
+- 列表加载改用骨架卡片；时间显示改相对时间；各类请求时限统一收口到 `ParseBudget`
+- SwiftUtils 升到 0.0.33；文件写入统一走 `FileUtil`
 
 **修复**
 
-- 小红书扫码 / 网页登录**不再假成功**：`save(cookies:)` 失败时显示「登录态保存失败（钥匙串写入失败）」，
-  保存后还会再复核一次状态，非 valid 也报错（钥匙串失败 → 重启掉登录，界面不能显示已登录）
-- 小红书扫码超时后「刷新」**真正重启轮询**：原来 `pollLoop` 已结束但 `pollTask` 非 nil，
-  `refresh()` 只 reload 页面，新码扫了也没人检测
-- `VideoHTTP` 改用**专用 ephemeral 会话**（`httpCookieStorage = nil`）：不再把各站 `Set-Cookie`
-  攒进 `URLSession.shared` 的全局罐，避免跨平台串味和与显式 `Cookie` 头叠加
-- `VideoHTTP.head` 补硬超时（`withTimeout`）：原来只有 `timeoutInterval`，部分系统/代理下不生效，
-  去水印探测可能拖住整次解析
-- 解析日志里的 URL **去掉 query/fragment**（`VideoHTTP.loggable`）：分享链的 `xsec_token`、直链签名
-  不再写进落盘日志（此前只有导出时才脱敏）
-- `ParseBudget` 的整次预算名不副实：`withTimeout` 原来在重试循环**内部**，最坏 3×45s + 退避；
-  改为预算包住整个重试循环，超时不再重试（重试时 `Task.sleep` 会被取消，循环立即退出）
-- 日志导出脱敏漏 `Authorization: Bearer <token>`：值里带空格，通用规则只打掉 `Bearer`，
-  token 原样进导出文件；单独一条规则覆盖 `Bearer` / `Basic` / `Digest` / `Token` 形式
-- 收件箱落盘失败不再静默：`InboxStore.persist()` 失败时暴露 `storageError` 并在收件箱页弹提示，
-  同时把内存回滚到磁盘状态（避免"界面显示已删、重启又复活"）；保存实现可注入，便于测试
-- 抖音 `u_code` 解码整数溢出**崩溃**：输入来自分享链接 query，任何人可拼；原来 `value * 23 + digit`
-  溢出时是 trap。改为带溢出检查（超出 UInt64 返回 `nil`），解析器自然降级
-- 动图 / Live Photo **下标错位**：三处结果映射（小红书 `images(from:)`、抖音 HTTP、抖音 WebView）
-  都用源数组下标记动图，而图片数组会跳过取不到地址的项 —— 一跳过就把动图挂到别的图上。
-  改为按**输出下标**记录，WebView 侧按源下标配对、写入时转换
-- 解析历史重解析时**用空值覆盖**已有标题/封面：本次没拿到 title/cover 时保留旧值，只更新计数与时间
-- 图片「加载失败」其实是**视图取消**：网格用 `.task(id:)` 加载，滚动复用会取消任务，
-  原来一把 `catch` 把取消也显示成失败（大图预览是独立视图、不会被取消，所以「点开大图又正常」）。
-  现在取消原样抛出并保持加载态；CDN 临时失败（5xx / 429 / 408 / 连接抖动）自动重试一次，403/404 不重试；
-  失败路径也补了日志（此前静默）
-- 分享扩展能拉起主 App：按 OhMyFile 的做法，responder 链上强转 `UIApplication` 调
-  `open(_:options:)`，并延后 0.6 秒再 `completeRequest`（此前失败的原因：`responds(to:)+perform`
-  命中的不是 UIApplication；complete 太早会把唤起取消）。
-  **真机验证通过**：从其他 App 分享 → 点「打开 Easy Swift」→ 直接跳进 App。
-  注意这是**非稳定 API**（技能手册也标了），系统升级后要复测
-- 首页收件箱条数跑到 chevron 右边：`.badge` 在 iOS 26/27 被系统排在 disclosure 指示器外侧，
-  改为把条数画进行内容（胶囊，固定在 chevron 左侧），双栏侧栏同样适用
-
-**验证**：`xcodebuild test` 38 个用例全过（iOS 模拟器 + macOS）；三档构建通过；权限映射 10 条 / 日志导出与脱敏 18 条 / 日志轮转 3 条 /
-历史存取 13 条 / 图片缓存与 EXIF 14 条 / 缓存键规范化 10 条断言全过；真机验证分享扩展唤起、
-收件箱条数位置、图片缓存落盘
+- 小红书扫码 / 网页登录不再假成功；扫码超时后点「刷新」会重新轮询
+- 抓取层：解析请求改用专用会话（不再共享 Cookie 罐）、`HEAD` 补硬超时、日志 URL 去掉参数
+- 抖音 `u_code` 溢出崩溃、动图 / Live Photo 下标错位、解析历史用空值覆盖旧标题
 
 ## 0.5.3 (12) · 2026-11-05
 
