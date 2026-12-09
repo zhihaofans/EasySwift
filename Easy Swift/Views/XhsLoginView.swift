@@ -129,7 +129,7 @@ extension XhsLoginWebView {
     /// 从 WebView 共用的 cookie 存储里读全部 cookie
     static func loadCookies() async -> [HTTPCookie] {
         return await withCheckedContinuation { (continuation: CheckedContinuation<[HTTPCookie], Never>) in
-            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+            XhsLoginWebView.dataStore.httpCookieStore.getAllCookies { cookies in
                 continuation.resume(returning: cookies)
             }
         }
@@ -148,7 +148,8 @@ final class XhsLoginCoordinator: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { [weak self] cookies in
+        // 读**这个 WebView 自己的**存储（默认存储是另一个罐，读出来永远是空的）
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             DispatchQueue.main.async {
                 self?.onPageLoaded(cookies)
             }
@@ -172,12 +173,18 @@ struct XhsLoginWebView: UIViewRepresentable {
     let onPageLoaded: ([HTTPCookie]) -> Void
     let onFailure: (String) -> Void
 
+    /// 可见网页登录也用**非持久**存储：登录态最终只进钥匙串，
+    /// 不让系统默认 WebKit 存储里留一份（与扫码登录一致）
+    static let dataStore=WKWebsiteDataStore.nonPersistent()
+
     func makeCoordinator() -> XhsLoginCoordinator {
         XhsLoginCoordinator(onPageLoaded: onPageLoaded, onFailure: onFailure)
     }
 
     func makeUIView(context: Context) -> WKWebView {
-        let webView=WKWebView()
+        let configuration=WKWebViewConfiguration()
+        configuration.websiteDataStore=Self.dataStore
+        let webView=WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent=VideoHTTP.UA.desktopChrome
         webView.navigationDelegate=context.coordinator
         webView.load(URLRequest(url: xhsLoginURL))
@@ -191,12 +198,16 @@ struct XhsLoginWebView: NSViewRepresentable {
     let onPageLoaded: ([HTTPCookie]) -> Void
     let onFailure: (String) -> Void
 
+    static let dataStore=WKWebsiteDataStore.nonPersistent()
+
     func makeCoordinator() -> XhsLoginCoordinator {
         XhsLoginCoordinator(onPageLoaded: onPageLoaded, onFailure: onFailure)
     }
 
     func makeNSView(context: Context) -> WKWebView {
-        let webView=WKWebView()
+        let configuration=WKWebViewConfiguration()
+        configuration.websiteDataStore=Self.dataStore
+        let webView=WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent=VideoHTTP.UA.desktopChrome
         webView.navigationDelegate=context.coordinator
         webView.load(URLRequest(url: xhsLoginURL))

@@ -23,14 +23,17 @@ enum VideoHTTP {
     /// 解析专用会话：**不共享** Cookie 存储。
     /// 用 `URLSession.shared` 会把各站 Set-Cookie 攒进全局罐，并在后续请求里自动带上，
     /// 既会跨平台串味，也会和调用方显式设置的 `Cookie` 头叠加。
-    private static let session: URLSession = {
+    private static let session=URLSession(configuration: makeSessionConfiguration())
+
+    /// 解析会话配置：不共享 Cookie 罐（单测直接校验这三个属性）
+    static func makeSessionConfiguration() -> URLSessionConfiguration {
         let configuration=URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage=nil
         configuration.httpShouldSetCookies=false
         configuration.timeoutIntervalForRequest=ParseBudget.httpRequest
         configuration.timeoutIntervalForResource=ParseBudget.wholeParse
-        return URLSession(configuration: configuration)
-    }()
+        return configuration
+    }
 
     /// 日志用的地址：只留 `scheme://host/path`，去掉 query/fragment。
     /// 分享链的 `xsec_token`、直链签名都在 query 里，落盘日志不该留。

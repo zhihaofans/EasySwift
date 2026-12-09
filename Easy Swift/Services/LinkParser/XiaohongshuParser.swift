@@ -182,7 +182,9 @@ struct XiaohongshuParser: LinkParser {
     // MARK: - 内嵌 JSON
 
     /// 从 HTML 抠出 `window.__INITIAL_STATE__`。
-    /// 服务端会输出裸 `undefined`（JS 字面量，不是合法 JSON），必须先整体换成 `null`。
+    /// 服务端会输出裸 `undefined`（JS 字面量，不是合法 JSON），要换成 `null`。
+    /// 只替换**值位置**的字面量（`:undefined` / `,undefined` / `[undefined`），
+    /// 正文里恰好出现 "undefined" 这个词时不能动它。
     static func parseInitialState(from html: String) -> [String: Any]? {
         guard let marker = html.range(of: "__INITIAL_STATE__") else { return nil }
         guard let equal = html[marker.upperBound...].firstIndex(of: "=") else { return nil }
@@ -193,7 +195,7 @@ struct XiaohongshuParser: LinkParser {
         if raw.hasSuffix(";") {
             raw.removeLast()
         }
-        let cleaned = raw.replacingOccurrences(of: "undefined", with: "null")
+        let cleaned = normalizeJSLiterals(raw)
         guard let data = cleaned.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) as? [String: Any]
     }
@@ -233,6 +235,15 @@ struct XiaohongshuParser: LinkParser {
         guard next < parts.count else { return nil }
         let candidate = parts[next]
         return candidate.count >= 16 ? candidate : nil
+    }
+
+    /// 把 JSON 值位置的裸 `undefined` 换成 `null`；字符串里的同名单词保持原样
+    static func normalizeJSLiterals(_ raw: String) -> String {
+        guard let regex=try? NSRegularExpression(pattern: #"([:\[,])(\s*)undefined(?=\s*[,}\]])"#) else {
+            return raw
+        }
+        let range=NSRange(raw.startIndex..<raw.endIndex, in: raw)
+        return regex.stringByReplacingMatches(in: raw, range: range, withTemplate: "$1$2null")
     }
 
     static func title(from note: [String: Any]) -> String? {
