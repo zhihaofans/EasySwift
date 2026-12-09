@@ -142,7 +142,7 @@ struct YuanbaoLoginView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
-            Text("这是元宝官方登录页：**用手机号 + 验证码登录**即可。\n登录后会自动检测并把 Cookie 存进本机钥匙串（用于视频号视频直链）。网页提示「当前环境不支持微信登录」属正常，扫码需用浏览器登录后「手动填写 Cookie」。")
+            Text("这是元宝官方登录页：**用手机号 + 验证码登录**即可。\n登录后会自动检测并保存登录态（用于视频号视频直链）。\n出现二维码时可用另一台设备扫码；页面提示「不支持微信登录」时改用手机号。")
             Button("登录页打不开？手动粘贴 Cookie") {
                 showingManualEntry=true
             }

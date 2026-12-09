@@ -137,13 +137,10 @@ final class YuanbaoLoginController: NSObject, ObservableObject {
         }
     }
 
-    /// 从 WKWebView 的 cookie store 里拼出 `name=value; …`；缺 `hy_token` 说明还没登录完成
+    /// 从 WKWebView 的 cookie store 里拼出 `name=value; …`；缺 `hy_token` 说明还没登录完成。
+    /// 只保留元宝域的 cookie（见 `WeChatChannelsSession.header(from:)`）。
     private func currentCookieHeader() async -> String? {
-        let cookies=await allCookies()
-        let header=cookies
-            .map { "\($0.name)=\($0.value)" }
-            .joined(separator: "; ")
-        return WeChatChannelsSession.credentials(from: header) != nil ? header : nil
+        WeChatChannelsSession.header(from: await allCookies())
     }
 
     private func allCookies() async -> [HTTPCookie] {
@@ -390,9 +387,24 @@ extension YuanbaoLoginController {
                                                            "Referer": "https://yuanbao.tencent.com/",
                                                            "Accept": "application/json"],
                                                  cookies: cookieHeader)
-            let ok=(200..<300).contains(response.status)
-            debugPrint(.parsing, "[视频号] /api/getuserinfo 校验 status=\(response.status) ok=\(ok)")
-            return ok
+            guard (200..<300).contains(response.status) else {
+                debugPrint(.parsing, "[视频号] /api/getuserinfo 校验 status=\(response.status)")
+                return false
+            }
+            // 200 还不够：显式错误体（如 {"error":{"code":...}}）也算未登录
+            guard let data=response.body.data(using: .utf8),
+                  let object=try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                debugPrint(.parsing, "[视频号] /api/getuserinfo 响应不是 JSON")
+                return false
+            }
+            if object["error"] != nil {
+                debugPrint(.parsing, "[视频号] /api/getuserinfo 返回错误体")
+                return false
+            }
+            // 只打字段名（不打值），便于确认登录成功时的结构
+            debugPrint(.parsing, "[视频号] /api/getuserinfo 字段=\(object.keys.sorted())")
+            return true
         } catch {
             debugPrint(.parsing, "[视频号] 登录校验请求失败: \(error.localizedDescription)")
             return false

@@ -55,6 +55,7 @@ enum LinkExtractor {
 enum InboxKind: String, CaseIterable {
     case xiaohongshu
     case douyin
+    case wechatChannels
     case link
     /// 历史版本存过这个值（短文本当关键词用）；新分类不再产生它，但旧数据要能读
     case keyword
@@ -64,6 +65,7 @@ enum InboxKind: String, CaseIterable {
         switch self {
         case .xiaohongshu: return "小红书"
         case .douyin: return "抖音"
+        case .wechatChannels: return "视频号"
         case .link: return "链接"
         case .keyword: return "关键词"
         case .text: return "文本"
@@ -73,6 +75,7 @@ enum InboxKind: String, CaseIterable {
     var systemImage: String {
         switch self {
         case .xiaohongshu, .douyin, .link: return "link"
+        case .wechatChannels: return "play.rectangle"
         case .keyword: return "magnifyingglass"
         case .text: return "text.alignleft"
         }
@@ -128,6 +131,7 @@ struct InboxClassification: Equatable {
 enum InboxClassifier {
     private static let xhsHosts=["xiaohongshu.com", "xhslink.com", "xhslink.cn"]
     private static let douyinHosts=["douyin.com", "iesdouyin.com"]
+    private static let wechatChannelsHosts=["weixin.qq.com", "channels.weixin.qq.com"]
 
     /// 只判断"这是什么"，不判断"能做什么"（后者在 App 侧的 InboxActions）
     static func classify(_ rawText: String) -> InboxClassification {
@@ -142,6 +146,8 @@ enum InboxClassifier {
             kind = .xiaohongshu
         } else if douyinHosts.contains(where: { bare == $0 || bare.hasSuffix("." + $0) }) {
             kind = .douyin
+        } else if wechatChannelsHosts.contains(where: { bare == $0 || bare.hasSuffix("." + $0) }) {
+            kind = .wechatChannels
         } else {
             kind = .link
         }

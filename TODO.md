@@ -13,6 +13,7 @@
 
 - [ ] **清死代码** —— 删 `EmptyTextView` / `EmptyTextPageView` / `ListItemLoadingView` / `InputAlertViewOld` 与 `LinkParserView` 的 `appsThatCanOpen` / `appDisplayName`。算完：全仓无引用、双端构建绿。
 - [ ] **`WebParserView` 合并两份 Coordinator** —— iOS/macOS 逐行复制约 80 行。算完：验证码/轮询/超时行为一致。
+- [ ] **评审 P2 收尾** —— 小红书网页登录改非持久存储；`parseInitialState` 只替换 `:undefined`；补测登录墙/300011、`VideoHTTP` 会话策略。算完：三处都有用例或说明。
 - [ ] **三处远程图片视图合并** —— `RemoteImageView` / `RemoteImageThumb` / `PreviewImagePage` 各一套加载与失败态。算完：三处共用、失败态一致（可只统一占位）。
 
 ## 等条件

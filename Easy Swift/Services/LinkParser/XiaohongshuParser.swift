@@ -22,6 +22,8 @@ struct XiaohongshuParser: LinkParser {
 
     /// 支持的链接：主站笔记页 + App 分享短链（短链会 302 到笔记页）
     private static let supportedHosts = ["xiaohongshu.com", "xhslink.com", "xhslink.cn"]
+    /// 短链没有笔记 id，先放行等展开
+    private static let shortLinkHosts: Set<String> = ["xhslink.com", "xhslink.cn"]
 
     /// 去水印原图 CDN
     private static let imageCDN = "https://sns-img-bd.xhscdn.com/"
@@ -29,9 +31,12 @@ struct XiaohongshuParser: LinkParser {
     private static let videoCodecPriority = ["h265", "h264", "av1", "h266"]
 
     func canParse(_ url: URL) -> Bool {
-        guard let host = url.host else { return false }
+        guard let host = url.host?.lowercased() else { return false }
         let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        return Self.supportedHosts.contains(bare)
+        guard Self.supportedHosts.contains(bare) else { return false }
+        if Self.shortLinkHosts.contains(bare) { return true }
+        // 用户主页 / 搜索页没有笔记 id：避免「能解析」按钮出现后解析失败
+        return Self.noteID(from: url) != nil
     }
 
     func parse(url: URL, progress: LinkParseProgress) async throws -> LinkParseResult {

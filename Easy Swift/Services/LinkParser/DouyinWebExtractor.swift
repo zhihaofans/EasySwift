@@ -483,7 +483,8 @@ extension DouyinWebExtractor {
 enum DouyinWebViewCooldown {
     private static let lock=NSLock()
     private static var lastFailure: Date?
-    static let duration: TimeInterval=300
+    /// 失败冷却：300 秒太长（一次网络抖动会让后续图文一直缺动图），90 秒够拉开请求间隔
+    static let duration: TimeInterval=90
 
     static var isCoolingDown: Bool {
         lock.lock(); defer { lock.unlock() }

@@ -21,12 +21,25 @@ struct DouyinParser: LinkParser {
     }
 
     /// 支持的链接：主站作品页、App 分享短链、移动端分享页
-    private static let supportedHosts = ["douyin.com", "v.douyin.com", "iesdouyin.com"]
+    /// 后缀匹配（与收件箱分类口径一致）：`m.` / `v.` / 其它子域都算抖音
+    private static let supportedHosts = ["douyin.com", "iesdouyin.com"]
+    /// 短链没有作品 id，必须先放行，等展开后再判断
+    private static let shortLinkHost = "v.douyin.com"
 
     func canParse(_ url: URL) -> Bool {
-        guard let host = url.host else { return false }
+        guard let host = url.host?.lowercased() else { return false }
         let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        return Self.supportedHosts.contains(bare)
+        guard Self.supportedHosts.contains(where: { bare == $0 || bare.hasSuffix("." + $0) }) else {
+            return false
+        }
+        if bare == Self.shortLinkHost { return true }
+        // 用户主页 / 搜索 / 直播没有作品 id：别再让「解析」按钮出现后又报错
+        return Self.awemeID(from: url) != nil
+    }
+
+    /// 非 2xx 的错误分层：5xx 当网络问题（可重试），4xx 保留平台事实
+    nonisolated static func httpFailure(status: Int) -> LinkParseError {
+        (500..<600).contains(status) ? .network : .unknown("抖音分享页返回 HTTP \(status)")
     }
 
     func parse(url: URL, progress: LinkParseProgress) async throws -> LinkParseResult {
@@ -183,7 +196,7 @@ struct DouyinParser: LinkParser {
         }
         if let modal = URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "modal_id" })?.value,
-            modal.count >= 10
+            modal.count >= 10, modal.allSatisfy({ $0.isNumber })
         {
             return modal
         }
@@ -197,7 +210,8 @@ struct DouyinParser: LinkParser {
         debugPrint(.parsing, "[抖音] HTTP 回退: \(url.absoluteString)")
         let response = try await VideoHTTP.get(url, ua: VideoHTTP.UA.iOSSafari, headers: ["Referer": "https://www.iesdouyin.com/"])
         guard (200 ..< 300).contains(response.status) else {
-            throw LinkParseError.unknown("抖音分享页返回 HTTP \(response.status)（可能需要换网络或稍后重试）")
+            debugPrint(.parsing, "[抖音] 分享页 HTTP \(response.status)")
+            throw Self.httpFailure(status: response.status)
         }
         guard let state = routerData(from: response.body) else {
             throw LinkParseError.unknown("抖音分享页里没有作品数据（页面结构可能已变）")

@@ -46,6 +46,19 @@ actor WeChatChannelsSession {
         return WeChatChannelsAuthState(rawValue: defaults.string(forKey: Self.stateKey) ?? "") ?? .unknown
     }
 
+    /// 只保留**元宝域**的 cookie：整串入库会把页面上的统计/第三方 cookie 一起存进来
+    nonisolated static func header(from cookies: [HTTPCookie]) -> String? {
+        let relevant=cookies
+            .filter { cookie in
+                let domain=cookie.domain.lowercased()
+                return domain == "yuanbao.tencent.com" || domain.hasSuffix(".yuanbao.tencent.com")
+            }
+            .map { "\($0.name)=\($0.value)" }
+            .joined(separator: "; ")
+        guard credentials(from: relevant) != nil else { return nil }
+        return relevant
+    }
+
     /// 从整行 Cookie 里取 `hy_user` 与 `hy_token`
     func credentials() -> (hyUser: String, hyToken: String)? {
         guard let raw=cookieHeader() else { return nil }
