@@ -85,7 +85,10 @@ struct XhsLoginView: View {
 
         let header=XiaohongshuSession.header(from: cookies.filter { XiaohongshuSession.isRelevant($0) }) ?? ""
         if await XiaohongshuSession.shared.validate(cookieHeader: header) {
-            await XiaohongshuSession.shared.save(cookies: cookies)
+            guard await XiaohongshuSession.shared.save(cookies: cookies) else {
+                status="登录态保存失败（钥匙串写入失败），请重试"
+                return
+            }
             await XiaohongshuSession.shared.refreshState()
             status="登录成功"
             onFinished()
@@ -107,7 +110,10 @@ struct XhsLoginView: View {
         let cookies=await XhsLoginWebView.loadCookies()
         let header=XiaohongshuSession.header(from: cookies.filter { XiaohongshuSession.isRelevant($0) }) ?? ""
         if await XiaohongshuSession.shared.validate(cookieHeader: header) {
-            await XiaohongshuSession.shared.save(cookies: cookies)
+            guard await XiaohongshuSession.shared.save(cookies: cookies) else {
+                status="登录态保存失败（钥匙串写入失败），请重试"
+                return
+            }
             status="登录成功"
             onFinished()
             dismiss()

@@ -94,19 +94,30 @@ final class XhsQRLoginService: NSObject, ObservableObject {
         hasSeenSession=false
         lastQRSource=nil
         webView.load(URLRequest(url: Self.loginURL))
+        startPolling()
+    }
+
+    private func startPolling() {
+        pollTask?.cancel()
         pollTask=Task { [weak self] in
             await self?.pollLoop()
         }
     }
 
-    /// 换一张二维码（页面自己会重新申请）
+    /// 换一张二维码（页面自己会重新申请）。
+    /// 关键：超时后 `pollLoop` 已经 return，必须**重启轮询**，否则新码扫了也没人检测。
     func refresh() {
         qrImage=nil
         lastQRSource=nil
         lastStatusText=""
+        lastCookieCount = -1
+        lastSessionPrefix=""
+        hasSeenSession=false
+        isVerifying=false
         phase = .loading
         startedAt=Date()
         webView.reload()
+        startPolling()
     }
 
     func cancel() {
@@ -121,11 +132,13 @@ final class XhsQRLoginService: NSObject, ObservableObject {
         while !Task.isCancelled {
             if Date().timeIntervalSince(startedAt) > Self.timeout {
                 phase = .failed("二维码已超时，请刷新二维码重试")
+                pollTask=nil
                 return
             }
             await pollPage()
             await pollCookies()
-            if case .success=phase { return }
+            if case .success=phase { pollTask=nil; return }
+            if case .failed=phase { pollTask=nil; return }
             try? await Task.sleep(for: .seconds(Self.pollInterval))
         }
     }
@@ -211,13 +224,39 @@ final class XhsQRLoginService: NSObject, ObservableObject {
             phase = .scanned
             return
         }
-        await XiaohongshuSession.shared.save(cookies: cookies)
-        await XiaohongshuSession.shared.refreshState()
-        debugPrint(.parsing, "[小红书扫码] 登录成功")
-        phase = .success
-        pollTask?.cancel()
-        pollTask=nil
-        webView.stopLoading()
+        let saved=await XiaohongshuSession.shared.save(cookies: cookies)
+        let state=await XiaohongshuSession.shared.refreshState()
+        switch Self.saveOutcome(saveSucceeded: saved, state: state) {
+        case .success:
+            debugPrint(.parsing, "[小红书扫码] 登录成功")
+            phase = .success
+            pollTask?.cancel()
+            pollTask=nil
+            webView.stopLoading()
+        case .saveFailed:
+            // 钥匙串写不进去：界面不能显示"已登录"，否则重启就掉登录（AGENTS §3.2）
+            debugPrint(.parsing, "[小红书扫码] 登录态保存失败（钥匙串写入失败）")
+            hasSeenSession=false
+            phase = .failed("登录态保存失败（钥匙串写入失败），请重试")
+            pollTask=nil
+        case .verifyFailed:
+            debugPrint(.parsing, "[小红书扫码] 保存后复核未通过，state=\(state.rawValue)")
+            hasSeenSession=false
+            phase = .failed("登录态校验未通过，请刷新二维码重试")
+            pollTask=nil
+        }
+    }
+
+    /// 保存结果 → 界面该显示什么。抽成纯函数是为了能单测（钥匙串失败无法在测试里安全模拟）。
+    enum XhsQRSaveOutcome: Equatable {
+        case success
+        case saveFailed
+        case verifyFailed
+    }
+
+    nonisolated static func saveOutcome(saveSucceeded: Bool, state: XiaohongshuLoginState) -> XhsQRSaveOutcome {
+        guard saveSucceeded else { return .saveFailed }
+        return state == .valid ? .success : .verifyFailed
     }
 
     /// 读**这个 WebView 用的**存储里的 cookie。

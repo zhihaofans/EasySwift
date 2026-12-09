@@ -90,6 +90,16 @@
 
 **修复**
 
+- 小红书扫码 / 网页登录**不再假成功**：`save(cookies:)` 失败时显示「登录态保存失败（钥匙串写入失败）」，
+  保存后还会再复核一次状态，非 valid 也报错（钥匙串失败 → 重启掉登录，界面不能显示已登录）
+- 小红书扫码超时后「刷新」**真正重启轮询**：原来 `pollLoop` 已结束但 `pollTask` 非 nil，
+  `refresh()` 只 reload 页面，新码扫了也没人检测
+- `VideoHTTP` 改用**专用 ephemeral 会话**（`httpCookieStorage = nil`）：不再把各站 `Set-Cookie`
+  攒进 `URLSession.shared` 的全局罐，避免跨平台串味和与显式 `Cookie` 头叠加
+- `VideoHTTP.head` 补硬超时（`withTimeout`）：原来只有 `timeoutInterval`，部分系统/代理下不生效，
+  去水印探测可能拖住整次解析
+- 解析日志里的 URL **去掉 query/fragment**（`VideoHTTP.loggable`）：分享链的 `xsec_token`、直链签名
+  不再写进落盘日志（此前只有导出时才脱敏）
 - `ParseBudget` 的整次预算名不副实：`withTimeout` 原来在重试循环**内部**，最坏 3×45s + 退避；
   改为预算包住整个重试循环，超时不再重试（重试时 `Task.sleep` 会被取消，循环立即退出）
 - 日志导出脱敏漏 `Authorization: Bearer <token>`：值里带空格，通用规则只打掉 `Bearer`，

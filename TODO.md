@@ -5,7 +5,6 @@
 ## 先做（不依赖决策或设备，做完可验收）
 
 - [ ] **macOS 剪贴板编辑页补 `NavigationStack`** —— sheet 里没导航容器，标题与「完成」不渲染，而「完成」是 macOS 唯一保存入口。算完：能看到「完成」并保存成功。
-- [ ] **登录不能假成功 + 超时刷新要重启轮询** —— `XhsQRLoginService` 与 `XhsLoginView`（88/110 行）丢弃 `save(cookies:) -> Bool`，钥匙串写失败仍报成功；二维码超时后 `refresh()` 只 reload，`pollTask` 没清空。算完：写失败报错、超时后刷新能扫新码到成功。
 - [ ] **删掉剪贴板页 `.onChange(of: clips)` 里的 `getString()`** —— 参数在 `debugPrint` 前求值，Release 也读剪贴板、可能弹粘贴授权。算完：增删条目不再弹提示。
 - [ ] **图片 Referer 收口 + 历史缩略图失败占位** —— 四份 host→Referer 映射（解析页/历史/预览/下载）合成一份并补 `byteimg`；`RemoteImageThumb` 失败显示占位而非空白。算完：真实链接在解析、历史、预览、保存四条路径都能加载。
 - [ ] **搜索页二维码移出 `body`** —— `SearchView.QRSheetView` 在 body 里手搓 CIFilter（`QrcodeView` 已用 `.task(id:)`），改 `@State` + `.task(id:)` 并复用 `QrcodeUtil`。算完：重绘不再跑 CoreImage，码仍可扫。

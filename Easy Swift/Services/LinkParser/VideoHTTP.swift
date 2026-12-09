@@ -20,6 +20,26 @@ enum VideoHTTP {
         static let iOSSafari = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     }
 
+    /// 解析专用会话：**不共享** Cookie 存储。
+    /// 用 `URLSession.shared` 会把各站 Set-Cookie 攒进全局罐，并在后续请求里自动带上，
+    /// 既会跨平台串味，也会和调用方显式设置的 `Cookie` 头叠加。
+    private static let session: URLSession = {
+        let configuration=URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage=nil
+        configuration.httpShouldSetCookies=false
+        configuration.timeoutIntervalForRequest=ParseBudget.httpRequest
+        configuration.timeoutIntervalForResource=ParseBudget.wholeParse
+        return URLSession(configuration: configuration)
+    }()
+
+    /// 日志用的地址：只留 `scheme://host/path`，去掉 query/fragment。
+    /// 分享链的 `xsec_token`、直链签名都在 query 里，落盘日志不该留。
+    static func loggable(_ url: URL) -> String {
+        guard let host=url.host else { return url.absoluteString }
+        let scheme=url.scheme ?? "https"
+        return "\(scheme)://\(host)\(url.path)"
+    }
+
     struct Response {
         /// 跟随重定向后的最终地址。登录墙/风控页的判定一律看它，不要看入参
         let url: URL
@@ -61,14 +81,14 @@ enum VideoHTTP {
         do {
             let preparedRequest=request
             let payload=try await withTimeout(ParseBudget.httpRequest) {
-                SendableBox(value: try await URLSession.shared.data(for: preparedRequest))
+                SendableBox(value: try await Self.session.data(for: preparedRequest))
             }
             let (data, response)=payload.value
             guard let http=response as? HTTPURLResponse else {
                 throw LinkParseError.unknown("请求没有拿到 HTTP 响应")
             }
             let text=String(data: data, encoding: .utf8) ?? ""
-            debugPrint(.parsing, "[VideoHTTP] POST \(url.absoluteString) [\(http.statusCode)] \(data.count) bytes")
+            debugPrint(.parsing, "[VideoHTTP] POST \(Self.loggable(url)) [\(http.statusCode)] \(data.count) bytes")
             return Response(url: http.url ?? url,
                             status: http.statusCode,
                             body: text,
@@ -108,7 +128,7 @@ enum VideoHTTP {
             // 某些系统版本/代理下 timeoutInterval 不生效，会一直挂着
             let preparedRequest=request
             let payload=try await withTimeout(ParseBudget.httpRequest) {
-                SendableBox(value: try await URLSession.shared.data(for: preparedRequest))
+                SendableBox(value: try await Self.session.data(for: preparedRequest))
             }
             let (data, response)=payload.value
             guard let http = response as? HTTPURLResponse else {
@@ -118,7 +138,7 @@ enum VideoHTTP {
                 ?? String(data: data, encoding: .isoLatin1)
                 ?? ""
             let finalURL = http.url ?? url
-            debugPrint(.parsing, "[VideoHTTP] GET \(url.absoluteString) -> \(finalURL.absoluteString) [\(http.statusCode)] \(data.count) bytes")
+            debugPrint(.parsing, "[VideoHTTP] GET \(Self.loggable(url)) -> \(Self.loggable(finalURL)) [\(http.statusCode)] \(data.count) bytes")
             return Response(url: finalURL,
                             status: http.statusCode,
                             body: body,
@@ -126,7 +146,7 @@ enum VideoHTTP {
         } catch let error as LinkParseError {
             throw error
         } catch {
-            debugPrint(.parsing, "[VideoHTTP] GET 失败 \(url.absoluteString): \(error.localizedDescription)")
+            debugPrint(.parsing, "[VideoHTTP] GET 失败 \(Self.loggable(url)): \(error.localizedDescription)")
             throw LinkParseError.network
         }
     }
@@ -151,10 +171,14 @@ enum VideoHTTP {
             request.setValue(value, forHTTPHeaderField: key)
         }
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            return (response as? HTTPURLResponse)?.statusCode
+            // 与 GET 一致：request.timeoutInterval 在部分系统/代理下不生效，再套一层硬上限
+            let preparedRequest=request
+            let payload=try await withTimeout(ParseBudget.httpRequest / 2) {
+                SendableBox(value: try await Self.session.data(for: preparedRequest))
+            }
+            return (payload.value.1 as? HTTPURLResponse)?.statusCode
         } catch {
-            debugPrint(.parsing, "[VideoHTTP] HEAD 未拿到状态 \(url.absoluteString): \(error.localizedDescription)")
+            debugPrint(.parsing, "[VideoHTTP] HEAD 未拿到状态 \(Self.loggable(url)): \(error.localizedDescription)")
             return nil
         }
     }
@@ -198,7 +222,7 @@ enum VideoHTTP {
             else {
                 return http.url ?? current
             }
-            debugPrint(.parsing, "[VideoHTTP] 短链第 \(hop + 1) 跳: \(current.absoluteString) -> \(next.absoluteString)")
+            debugPrint(.parsing, "[VideoHTTP] 短链第 \(hop + 1) 跳: \(Self.loggable(current)) -> \(Self.loggable(next))")
             current = next
         }
         debugPrint(.parsing, "[VideoHTTP] 短链跳数超过 \(maxHops)，停在: \(current.absoluteString)")
